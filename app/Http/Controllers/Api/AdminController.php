@@ -1,0 +1,219 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Models\Violation;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+
+class AdminController extends Controller
+{
+    public function users()
+    {
+        return DB::table('users')
+            ->leftJoin('points_log as pl', 'users.id', '=', 'pl.user_id')
+            ->leftJoin('violations as v', function ($join) {
+                $join->on('pl.violation_id', '=', 'v.id')
+                    ->where('v.status', '=', 'verified');
+            })
+            ->select([
+                'users.id',
+                'users.name',
+                'users.email',
+                'users.age',
+                'users.department',
+                'users.position',
+                'users.photo',
+                'users.role',
+                'users.created_at',
+                DB::raw('COALESCE(SUM(CASE WHEN v.id IS NOT NULL THEN pl.points ELSE 0 END), 0) as points'),
+            ])
+            ->groupBy(
+                'users.id',
+                'users.name',
+                'users.email',
+                'users.age',
+                'users.department',
+                'users.position',
+                'users.photo',
+                'users.role',
+                'users.created_at'
+            )
+            ->orderByDesc('points')
+            ->orderBy('users.name')
+            ->get();
+    }
+
+    public function updateUser(Request $request, User $user)
+    {
+        $validated = $request->validate([
+            'name'       => ['required', 'string', 'max:120'],
+            'age'        => ['nullable', 'integer', 'between:17,90'],
+            'department' => ['nullable', 'string', 'max:120'],
+            'position'   => ['nullable', 'string', 'max:120'],
+            'role'       => ['required', Rule::in(['reporter', 'admin'])],
+        ]);
+
+        $user->update($validated);
+
+        return response()->json($user);
+    }
+
+    public function pendingReports()
+    {
+        return Violation::with(['rule:id,name', 'reporter:id,name,department,photo', 'violator:id,name,department,photo'])
+            ->where('status', 'pending')
+            ->latest()
+            ->get();
+    }
+
+    /* ══════════════════════════════════════════════
+       HELPERS: filter date range by period params
+    ══════════════════════════════════════════════ */
+    private function resolveDateRange(Request $request): array
+    {
+        $period = $request->input('period', 'monthly');
+
+        switch ($period) {
+            case 'daily':
+                $date  = $request->input('date', now()->toDateString());
+                $start = Carbon::parse($date)->startOfDay();
+                $end   = Carbon::parse($date)->endOfDay();
+                $label = Carbon::parse($date)->translatedFormat('d F Y');
+                break;
+
+            case 'yearly':
+                $year  = (int) $request->input('year', now()->year);
+                $start = Carbon::createFromDate($year, 1, 1)->startOfDay();
+                $end   = Carbon::createFromDate($year, 12, 31)->endOfDay();
+                $label = "Tahun $year";
+                break;
+
+            case 'monthly':
+            default:
+                $month = $request->input('month', now()->format('Y-m'));
+                $dt    = Carbon::createFromFormat('Y-m', $month);
+                $start = $dt->copy()->startOfMonth();
+                $end   = $dt->copy()->endOfMonth();
+                $label = $dt->translatedFormat('F Y');
+                break;
+        }
+
+        return [$start, $end, $label];
+    }
+
+    private function buildReportRows(Carbon $start, Carbon $end)
+    {
+        // Group violations (status verified/pending) by violator in date range
+        // Sum reporter's spotting points and subtract violator's received points
+        $users = User::select('id', 'name', 'department', 'position')
+            ->where('role', '!=', 'admin')
+            ->orderByDesc('points')
+            ->get();
+
+        return $users->map(function ($user) use ($start, $end) {
+            // Points gained as reporter (spotting)
+            $reported = Violation::where('reporter_id', $user->id)
+                ->whereBetween('created_at', [$start, $end])
+                ->where('status', 'verified')
+                ->count();
+
+            // Points lost as violator
+            $violated = Violation::where('violator_id', $user->id)
+                ->whereBetween('created_at', [$start, $end])
+                ->where('status', 'verified')
+                ->count();
+
+            $user->total_spotting = $reported;
+            $user->total_violated = $violated;
+            $user->poin           = $reported - $violated;
+
+            return $user;
+        })->sortByDesc('poin')->values();
+    }
+
+    /* ══════════════════════════════════════════════
+       EXPORT EXCEL (CSV)
+    ══════════════════════════════════════════════ */
+    public function exportExcel(Request $request)
+    {
+        [$start, $end, $label] = $this->resolveDateRange($request);
+        $rows = $this->buildReportRows($start, $end);
+
+        $filename = 'laporan-poin-' . str_replace(' ', '-', strtolower($label)) . '.csv';
+
+        $headers = [
+            'Content-Type'        => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+        ];
+
+        $callback = static function () use ($rows, $label, $start, $end) {
+            $handle = fopen('php://output', 'w');
+
+            // BOM for Excel UTF-8 compatibility
+            fprintf($handle, chr(0xEF) . chr(0xBB) . chr(0xBF));
+
+            // Meta header
+            fputcsv($handle, ["Laporan Poin Karyawan — {$label}"]);
+            fputcsv($handle, ["Periode: {$start->format('d/m/Y')} s/d {$end->format('d/m/Y')}"]);
+            fputcsv($handle, ["Digenerate: " . now()->format('d/m/Y H:i')]);
+            fputcsv($handle, []); // empty row
+
+            // Column headers
+            fputcsv($handle, ['No', 'Nama', 'Departemen', 'Jabatan', 'Total Spotting', 'Poin Periode']);
+
+            // Data rows
+            foreach ($rows as $i => $row) {
+                fputcsv($handle, [
+                    $i + 1,
+                    $row->name,
+                    $row->department ?? '-',
+                    $row->position   ?? '-',
+                    $row->total_spotting,
+                    $row->poin,
+                ]);
+            }
+
+            // Summary
+            fputcsv($handle, []);
+            fputcsv($handle, ['', 'TOTAL', '', '', $rows->sum('total_spotting'), $rows->sum('poin')]);
+
+            fclose($handle);
+        };
+
+        return response()->stream($callback, 200, $headers);
+    }
+
+    /* ══════════════════════════════════════════════
+       EXPORT PDF (dompdf — direct instantiation)
+    ══════════════════════════════════════════════ */
+    public function exportPdf(Request $request)
+    {
+        [$start, $end, $label] = $this->resolveDateRange($request);
+        $rows = $this->buildReportRows($start, $end);
+
+        $html = view('exports.points-report', compact('rows', 'label'))->render();
+        $filename = 'laporan-poin-' . str_replace(' ', '-', strtolower($label)) . '.pdf';
+
+        $options = new \Dompdf\Options();
+        $options->set('defaultFont', 'Helvetica');
+        $options->set('isHtml5ParserEnabled', true);
+        $options->set('isRemoteEnabled', false);
+        $options->set('dpi', 110);
+
+        $dompdf = new \Dompdf\Dompdf($options);
+        $dompdf->loadHtml($html, 'UTF-8');
+        $dompdf->setPaper('A4', 'portrait');
+        $dompdf->render();
+
+        return response($dompdf->output(), 200, [
+            'Content-Type'        => 'application/pdf',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+            'Cache-Control'       => 'no-cache, no-store',
+        ]);
+    }
+}

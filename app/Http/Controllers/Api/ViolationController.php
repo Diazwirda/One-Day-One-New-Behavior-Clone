@@ -1,0 +1,133 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\PointLog;
+use App\Models\User;
+use App\Models\Violation;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+
+class ViolationController extends Controller
+{
+    public function users()
+    {
+        return User::where('role', '!=', 'admin')
+            ->select('id', 'name', 'department', 'photo')
+            ->orderBy('name')
+            ->get();
+    }
+
+    public function index()
+    {
+        return Violation::with(['rule:id,name', 'reporter:id,name,department,photo', 'violator:id,name,department,photo'])
+            ->latest()
+            ->get();
+    }
+
+    public function myReports(Request $request)
+    {
+        return Violation::with(['rule:id,name', 'violator:id,name,department,photo'])
+            ->where('reporter_id', $request->user()->id)
+            ->latest()
+            ->get();
+    }
+
+    public function store(Request $request)
+    {
+        $validated = $request->validate([
+            'rule_id' => ['required', Rule::exists('rules', 'id')->whereNull('deleted_at')],
+            'violator_id' => ['required', Rule::exists('users', 'id')->where(fn ($query) => $query->where('role', '!=', 'admin'))],
+            'description' => ['nullable', 'string', 'max:1200'],
+            'photos' => ['required', 'array', 'min:1', 'max:3'],
+            'photos.*' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
+        ], [
+            'rule_id.required' => 'Pilih jenis lupa terlebih dahulu.',
+            'violator_id.required' => 'Pilih teman terlebih dahulu.',
+            'violator_id.exists' => 'User admin tidak bisa dipilih untuk dilaporkan.',
+            'photos.required' => 'Foto wajib diisi sebelum kirim spotting.',
+            'photos.min' => 'Foto wajib diisi sebelum kirim spotting.',
+        ]);
+
+        $photoPaths = [];
+        if ($request->hasFile('photos')) {
+            foreach ($request->file('photos') as $photo) {
+                $photoPaths[] = $photo->store('violations', 'public');
+            }
+        }
+
+        $violation = Violation::create([
+            ...$validated,
+            'photos' => $photoPaths,
+            'reporter_id' => $request->user()->id,
+            'status' => 'pending',
+            'incident_at' => now(),
+        ]);
+
+        return response()->json(
+            $violation->load(['rule:id,name', 'reporter:id,name,department,photo', 'violator:id,name,department,photo']),
+            201
+        );
+    }
+
+    public function updateStatus(Request $request, Violation $violation)
+    {
+        $validated = $request->validate([
+            'status' => ['required', Rule::in(['verified', 'rejected'])],
+        ]);
+
+        $currentStatus = $violation->status;
+        $nextStatus = $validated['status'];
+
+        if ($currentStatus !== $nextStatus) {
+            DB::transaction(function () use ($violation, $nextStatus) {
+                $violation->update(['status' => $nextStatus]);
+
+                // Reset logs for this report to avoid duplicate/legacy point records.
+                PointLog::where('violation_id', $violation->id)->delete();
+
+                if ($nextStatus === 'verified') {
+                    PointLog::create([
+                        'user_id' => $violation->reporter_id,
+                        'violation_id' => $violation->id,
+                        'points' => 1,
+                    ]);
+
+                    PointLog::create([
+                        'user_id' => $violation->violator_id,
+                        'violation_id' => $violation->id,
+                        'points' => -1,
+                    ]);
+                }
+
+                $this->syncUserPoints([$violation->reporter_id, $violation->violator_id]);
+            });
+        }
+
+        return response()->json($violation->fresh(['rule:id,name', 'reporter:id,name,department,photo', 'violator:id,name,department,photo']));
+    }
+
+    private function syncUserPoints(array $userIds): void
+    {
+        $userIds = array_values(array_unique(array_filter($userIds)));
+        if (empty($userIds)) {
+            return;
+        }
+
+        $totals = PointLog::query()
+            ->selectRaw('points_log.user_id, COALESCE(SUM(points_log.points), 0) as total_points')
+            ->join('violations', 'violations.id', '=', 'points_log.violation_id')
+            ->where('violations.status', 'verified')
+            ->whereIn('points_log.user_id', $userIds)
+            ->groupBy('points_log.user_id')
+            ->pluck('total_points', 'user_id');
+
+        foreach ($userIds as $userId) {
+            User::whereKey($userId)->update([
+                'points' => (int) ($totals[$userId] ?? 0),
+            ]);
+        }
+    }
+}

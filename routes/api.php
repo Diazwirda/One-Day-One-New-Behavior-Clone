@@ -1,0 +1,47 @@
+<?php
+
+use App\Http\Controllers\Api\AdminController;
+use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\ProfileController;
+use App\Http\Controllers\Api\RuleController;
+use App\Http\Controllers\Api\ViolationController;
+use Illuminate\Support\Facades\Route;
+
+Route::post('/auth/register', [AuthController::class, 'register']);
+Route::post('/auth/login', [AuthController::class, 'login']);
+
+Route::middleware('jwt.auth')->group(function () {
+    Route::get('/auth/me', [AuthController::class, 'me']);
+
+    Route::get('/dashboard/leaderboard', [DashboardController::class, 'leaderboard']);
+    Route::get('/dashboard/stats', [DashboardController::class, 'stats']);
+
+    Route::get('/rules', [RuleController::class, 'index']);
+    Route::get('/users', [ViolationController::class, 'users']);
+
+    Route::get('/violations', [ViolationController::class, 'index']);
+    Route::get('/violations/my', [ViolationController::class, 'myReports']);
+    Route::post('/violations', [ViolationController::class, 'store']);
+
+    Route::get('/profile', [ProfileController::class, 'show']);
+    Route::put('/profile', [ProfileController::class, 'update']);
+    Route::put('/profile/password', [ProfileController::class, 'updatePassword']);
+    Route::post('/profile/photo', [ProfileController::class, 'updatePhoto']);
+
+    Route::middleware('admin.only')->prefix('admin')->group(function () {
+        Route::get('/users', [AdminController::class, 'users']);
+        Route::put('/users/{user}', [AdminController::class, 'updateUser']);
+        Route::get('/reports/pending', [AdminController::class, 'pendingReports']);
+        Route::patch('/violations/{violation}/status', [ViolationController::class, 'updateStatus']);
+
+        Route::post('/rules', [RuleController::class, 'store']);
+        Route::get('/rules/deleted', [RuleController::class, 'deleted']);
+        Route::patch('/rules/{id}/restore', [RuleController::class, 'restore'])->whereNumber('id');
+        Route::put('/rules/{rule}', [RuleController::class, 'update']);
+        Route::delete('/rules/{rule}', [RuleController::class, 'destroy']);
+
+        Route::get('/export/excel', [AdminController::class, 'exportExcel']);
+        Route::get('/export/pdf', [AdminController::class, 'exportPdf']);
+    });
+});

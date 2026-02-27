@@ -1,0 +1,1848 @@
+﻿import './bootstrap';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import axios from 'axios';
+
+const API = '/api';
+const DEPARTMENTS = ['all', 'HR', 'Marketing', 'Teknologi dan Produk', 'FAT'];
+const PERIODS = [
+    { id: 'daily', label: 'Harian' },
+    { id: 'weekly', label: 'Mingguan' },
+    { id: 'monthly', label: 'Bulanan' },
+    { id: 'all-time', label: 'All-time' },
+];
+
+const STATUS_CLASS = {
+    pending: 'badge pending',
+    verified: 'badge verified',
+    rejected: 'badge rejected',
+};
+
+/* â”€â”€â”€ Icons (inline SVG) â”€â”€â”€ */
+const IconCamera = () => (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+        <circle cx="12" cy="13" r="4" />
+    </svg>
+);
+const IconGallery = () => (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3" y="3" width="18" height="18" rx="2" />
+        <circle cx="8.5" cy="8.5" r="1.5" />
+        <polyline points="21 15 16 10 5 21" />
+    </svg>
+);
+const IconSend = () => (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <line x1="22" y1="2" x2="11" y2="13" />
+        <polygon points="22 2 15 22 11 13 2 9 22 2" />
+    </svg>
+);
+const IconClose = () => (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <line x1="18" y1="6" x2="6" y2="18" />
+        <line x1="6" y1="6" x2="18" y2="18" />
+    </svg>
+);
+function IconEye() {
+    return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+            <circle cx="12" cy="12" r="3" />
+        </svg>
+    );
+}
+function IconEyeOff() {
+    return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+            <line x1="1" y1="1" x2="23" y2="23" />
+        </svg>
+    );
+}
+const IconTrash = () => (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <polyline points="3 6 5 6 21 6" />
+        <path d="M19 6l-1 14H6L5 6" />
+        <path d="M10 11v6M14 11v6" />
+        <path d="M9 6V4h6v2" />
+    </svg>
+);
+const IconHome = () => (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+        <polyline points="9 22 9 12 15 12 15 22" />
+    </svg>
+);
+const IconTrophy = () => (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <polyline points="6 9 6 2 18 2 18 9" />
+        <path d="M6 9a6 6 0 0 0 12 0" />
+        <line x1="12" y1="15" x2="12" y2="22" />
+        <line x1="8" y1="22" x2="16" y2="22" />
+        <path d="M6 2H4a2 2 0 0 0-2 2v1a4 4 0 0 0 4 4h0" />
+        <path d="M18 2h2a2 2 0 0 1 2 2v1a4 4 0 0 0-4 4h0" />
+    </svg>
+);
+const IconUser = () => (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+        <circle cx="12" cy="7" r="4" />
+    </svg>
+);
+const IconAdmin = () => (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 3l7 3v6c0 5-3.4 8.6-7 10-3.6-1.4-7-5-7-10V6l7-3z" />
+        <path d="M9 12l2 2 4-4" />
+    </svg>
+);
+
+function storageUrl(path) {
+    if (!path) return null;
+    if (path.startsWith('http')) return path;
+    return `/storage/${path}`;
+}
+
+function initials(name = '') {
+    return name
+        .split(' ')
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part[0]?.toUpperCase())
+        .join('');
+}
+
+function Avatar({ user, size = 42 }) {
+    return (
+        <div className="avatar" style={{ width: size, height: size, fontSize: size * 0.38 }}>
+            {user?.photo ? <img src={storageUrl(user.photo)} alt={user.name} /> : <span>{initials(user?.name)}</span>}
+        </div>
+    );
+}
+
+function useCounter(target) {
+    const [value, setValue] = useState(0);
+
+    useEffect(() => {
+        const numericTarget = Number(target);
+        if (!Number.isFinite(numericTarget)) {
+            setValue(0);
+            return undefined;
+        }
+
+        let rafId = null;
+        const start = performance.now();
+        const from = Number.isFinite(value) ? value : 0;
+        const duration = 700;
+
+        const tick = (now) => {
+            const progress = Math.min((now - start) / duration, 1);
+            const ease = 1 - Math.pow(1 - progress, 3);
+            setValue(Math.round(from + (numericTarget - from) * ease));
+            if (progress < 1) rafId = requestAnimationFrame(tick);
+        };
+
+        rafId = requestAnimationFrame(tick);
+        return () => cancelAnimationFrame(rafId);
+    }, [target]);
+
+    return value;
+}
+
+/* ————————————————————————————————————————————————————————————
+    APP ROOT
+———————————————————————————————————————————————————————————— */
+function App() {
+    const [token, setToken] = useState(localStorage.getItem('odor_token'));
+    const [user, setUser] = useState(null);
+    const [tab, setTab] = useState('dashboard');
+    const [toast, setToast] = useState({ msg: '', type: 'success' });
+    const [spottingOpen, setSpottingOpen] = useState(false);
+    const [mobileProfileOpen, setMobileProfileOpen] = useState(false);
+    const mobileProfileRef = useRef(null);
+
+    const api = useMemo(() => {
+        const instance = axios.create({ baseURL: API });
+        instance.interceptors.request.use((config) => {
+            if (token) config.headers.Authorization = `Bearer ${token}`;
+            return config;
+        });
+        return instance;
+    }, [token]);
+
+    useEffect(() => {
+        if (!token) return;
+        api.get('/auth/me')
+            .then((res) => setUser(res.data))
+            .catch(() => {
+                localStorage.removeItem('odor_token');
+                setToken(null);
+                setUser(null);
+            });
+    }, [token]);
+
+    const showToast = (msg, type = 'success') => setToast({ msg, type });
+    const handleLogout = () => {
+        setMobileProfileOpen(false);
+        localStorage.removeItem('odor_token');
+        setToken(null);
+        setUser(null);
+    };
+
+    useEffect(() => {
+        if (!toast.msg) return;
+        const timer = setTimeout(() => setToast({ msg: '', type: 'success' }), 2800);
+        return () => clearTimeout(timer);
+    }, [toast]);
+
+    useEffect(() => {
+        setMobileProfileOpen(false);
+    }, [tab]);
+
+    useEffect(() => {
+        if (!mobileProfileOpen) return undefined;
+
+        const onPointerDown = (event) => {
+            if (mobileProfileRef.current && !mobileProfileRef.current.contains(event.target)) {
+                setMobileProfileOpen(false);
+            }
+        };
+        const onKeyDown = (event) => {
+            if (event.key === 'Escape') setMobileProfileOpen(false);
+        };
+
+        document.addEventListener('mousedown', onPointerDown);
+        document.addEventListener('touchstart', onPointerDown);
+        document.addEventListener('keydown', onKeyDown);
+
+        return () => {
+            document.removeEventListener('mousedown', onPointerDown);
+            document.removeEventListener('touchstart', onPointerDown);
+            document.removeEventListener('keydown', onKeyDown);
+        };
+    }, [mobileProfileOpen]);
+
+    if (!token || !user) {
+        return (
+            <AuthScreen
+                onAuth={(payload) => {
+                    localStorage.setItem('odor_token', payload.token);
+                    setToken(payload.token);
+                    setUser(payload.user);
+                    showToast('Selamat datang, ' + payload.user.name + '!');
+                }}
+            />
+        );
+    }
+
+    const navItems = [
+        { id: 'dashboard', label: 'Beranda', icon: <IconHome /> },
+        { id: 'leaderboard', label: 'Leaderboard', icon: <IconTrophy /> },
+        { id: 'profile', label: 'Profil', icon: <IconUser /> },
+        ...(user.role === 'admin' ? [{ id: 'admin', label: 'Admin', icon: <IconAdmin /> }] : []),
+    ];
+    const isAdmin = user.role === 'admin';
+
+    return (
+        <div className="layout">
+            {/* — Desktop Sidebar — */}
+            <aside className="sidebar">
+                <div className="sidebar-brand">
+                    <div className="brand-title">One Day One New Behavior</div>
+                </div>
+                <nav className="sidebar-nav">
+                    {navItems.map((item) => (
+                        <button key={item.id} className={`nav-item ${tab === item.id ? 'active' : ''}`} onClick={() => setTab(item.id)}>
+                            <span className="nav-icon">{item.icon}</span>
+                            <span>{item.label}</span>
+                        </button>
+                    ))}
+                </nav>
+                <div className="sidebar-footer">
+                    <div className="sidebar-user">
+                        <Avatar user={user} size={36} />
+                        <div className="sidebar-user-info">
+                            <strong>{user.name}</strong>
+                            <small>{user.department || 'No department'}</small>
+                        </div>
+                    </div>
+                    <button
+                        className="logout-btn"
+                        onClick={handleLogout}
+                    >
+                        Keluar
+                    </button>
+                </div>
+            </aside>
+
+            {/* — Main Content — */}
+            <main className="content">
+                <header className="topbar">
+                    <div className="topbar-title">
+                        <span>{navItems.find((n) => n.id === tab)?.label || 'Beranda'}</span>
+                    </div>
+                    <div className="topbar-right">
+                        {!isAdmin && (
+                            <button className="spot-fab" onClick={() => setSpottingOpen(true)} title="Spotting teman lupa">
+                                <IconCamera />
+                                <span>Spot!</span>
+                            </button>
+                        )}
+                        <div className="desktop-topbar-avatar">
+                            <Avatar user={user} size={38} />
+                        </div>
+                        <div className="mobile-profile-menu" ref={mobileProfileRef}>
+                            <button
+                                type="button"
+                                className="mobile-profile-trigger"
+                                onClick={() => setMobileProfileOpen((prev) => !prev)}
+                                aria-expanded={mobileProfileOpen}
+                                aria-label="Buka menu profil"
+                            >
+                                <Avatar user={user} size={38} />
+                            </button>
+                            {mobileProfileOpen && (
+                                <div className="mobile-profile-dropdown">
+                                    <button type="button" className="mobile-profile-logout" onClick={handleLogout}>
+                                        Keluar
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </header>
+
+                <div className="page-wrapper">
+                    {tab === 'dashboard' && (
+                        <DashboardPage
+                            api={api}
+                            onToast={showToast}
+                            onOpenSpotting={() => setSpottingOpen(true)}
+                            isAdmin={isAdmin}
+                        />
+                    )}
+                    {tab === 'leaderboard' && <LeaderboardPage api={api} />}
+                    {tab === 'profile' && <ProfilePage api={api} onToast={showToast} onUserUpdate={setUser} />}
+                    {tab === 'admin' && user.role === 'admin' && <AdminPage api={api} onToast={showToast} />}
+                </div>
+            </main>
+
+            {/* — Spotting Modal — */}
+            {!isAdmin && (
+                <SpottingModal
+                    api={api}
+                    isOpen={spottingOpen}
+                    onClose={() => setSpottingOpen(false)}
+                    onSubmitted={() => showToast('Spot berhasil dikirim, menunggu verifikasi admin')}
+                    currentUserId={user.id}
+                />
+            )}
+            {/* — Mobile Bottom Nav — */}
+            <nav className="bottom-nav">
+                {navItems.map((item) => (
+                    <button
+                        key={item.id}
+                        className={`bnav-item ${tab === item.id ? 'active' : ''}`}
+                        onClick={() => setTab(item.id)}
+                    >
+                        <span className="bnav-icon">{item.icon}</span>
+                        <span className="bnav-label">{item.label}</span>
+                    </button>
+                ))}
+            </nav>
+
+            {/* — Toast — */}
+            {toast.msg && (
+                <div className={`toast toast-${toast.type}`}>
+                    {toast.msg}
+                </div>
+            )}
+        </div>
+    );
+}
+
+/* ————————————————————————————————————————————————————————————
+    AUTH SCREEN
+———————————————————————————————————————————————————————————— */
+function AuthScreen({ onAuth }) {
+    const [mode, setMode] = useState('login');
+    const [error, setError] = useState('');
+    const [loading, setLoading] = useState(false);
+    const [showPassword, setShowPassword] = useState(false);
+    const [form, setForm] = useState({ name: '', email: '', password: '', department: '' });
+
+    const submit = async (event) => {
+        event.preventDefault();
+        setError('');
+        setLoading(true);
+        try {
+            const endpoint = mode === 'login' ? '/api/auth/login' : '/api/auth/register';
+            const payload =
+                mode === 'login'
+                    ? { email: form.email, password: form.password }
+                    : { name: form.name, email: form.email, password: form.password, department: form.department || null };
+
+            const { data } = await axios.post(endpoint, payload);
+            onAuth(data);
+        } catch (err) {
+            setError(err.response?.data?.message || 'Gagal autentikasi');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    return (
+        <div className="auth-shell">
+            <div className="auth-bg-circle auth-bg-1" />
+            <div className="auth-bg-circle auth-bg-2" />
+            <form className="auth-card" onSubmit={submit}>
+                <h2 className="auth-title">One Day One New Behavior</h2>
+                <p className="auth-sub">{mode === 'login' ? 'Masuk ke akunmu' : 'Buat akun baru'}</p>
+
+                {mode === 'register' && (
+                    <>
+                        <div className="field-group">
+                            <label>Nama Lengkap</label>
+                            <input
+                                required
+                                placeholder="Masukkan nama lengkap"
+                                value={form.name}
+                                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                            />
+                        </div>
+                        <div className="field-group">
+                            <label>Departemen</label>
+                            <select value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })}>
+                                <option value="">Pilih departemen</option>
+                                {DEPARTMENTS.filter((dep) => dep !== 'all').map((dep) => (
+                                    <option key={dep} value={dep}>{dep}</option>
+                                ))}
+                            </select>
+                        </div>
+                    </>
+                )}
+                <div className="field-group">
+                    <label>Email</label>
+                    <input
+                        required
+                        type="email"
+                        placeholder="email@perusahaan.com"
+                        value={form.email}
+                        onChange={(e) => setForm({ ...form, email: e.target.value })}
+                    />
+                </div>
+                <div className="field-group">
+                    <label>Password</label>
+                    <div className="password-field">
+                        <input
+                            required
+                            type={showPassword ? 'text' : 'password'}
+                            placeholder="Masukkan password"
+                            value={form.password}
+                            onChange={(e) => setForm({ ...form, password: e.target.value })}
+                        />
+                        <button
+                            type="button"
+                            className="password-toggle-btn"
+                            onClick={() => setShowPassword((prev) => !prev)}
+                            title={showPassword ? 'Sembunyikan password' : 'Lihat password'}
+                        >
+                            {showPassword ? <IconEyeOff /> : <IconEye />}
+                        </button>
+                    </div>
+                </div>
+
+                {error && <p className="error-msg">{error}</p>}
+
+                <button type="submit" className="primary-btn" disabled={loading}>
+                    {loading ? <span className="btn-spinner" /> : (mode === 'login' ? 'Masuk' : 'Buat Akun')}
+                </button>
+                <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() => setMode(mode === 'login' ? 'register' : 'login')}
+                >
+                    {mode === 'login' ? 'Belum punya akun? Daftar sekarang ->' : 'Sudah punya akun? Masuk ->'}
+                </button>
+            </form>
+        </div>
+    );
+}
+
+/* ————————————————————————————————————————————————————————————
+    DASHBOARD PAGE
+———————————————————————————————————————————————————————————— */
+function DashboardPage({ api, onOpenSpotting, onToast, isAdmin = false }) {
+    const [myStats, setMyStats] = useState(null);
+    const [topThree, setTopThree] = useState([]);
+    const [pending, setPending] = useState([]);
+    const [statusUpdatingId, setStatusUpdatingId] = useState(null);
+    const [adminUsers, setAdminUsers] = useState([]);
+    const [rules, setRules] = useState([]);
+    const [photoViewer, setPhotoViewer] = useState({ open: false, photos: [], index: 0, title: '' });
+
+    const load = () => {
+        api.get('/dashboard/leaderboard?period=all-time&limit=3').then((res) => setTopThree(res.data));
+        if (isAdmin) {
+            api.get('/admin/reports/pending').then((res) => setPending(res.data));
+            api.get('/admin/users').then((res) => setAdminUsers(res.data));
+            api.get('/rules').then((res) => setRules(res.data));
+        } else {
+            api.get('/profile').then((res) => setMyStats(res.data.stats));
+        }
+    };
+
+    useEffect(load, [isAdmin]);
+
+    const nonAdminCount = adminUsers.filter((u) => u.role !== 'admin').length;
+    const adminCount = adminUsers.filter((u) => u.role === 'admin').length;
+
+    const updatePendingStatus = async (id, status) => {
+        if (statusUpdatingId === id) return;
+
+        setStatusUpdatingId(id);
+        try {
+            await api.patch(`/admin/violations/${id}/status`, { status });
+            setPending((prev) => prev.filter((report) => report.id !== id));
+            onToast?.(`Laporan ${status === 'verified' ? 'diverifikasi' : 'ditolak'}`);
+
+            // Refresh dependent admin cards without blocking button UX.
+            api.get('/dashboard/leaderboard?period=all-time&limit=3').then((res) => setTopThree(res.data));
+            api.get('/admin/users').then((res) => setAdminUsers(res.data));
+        } catch (error) {
+            onToast?.(error?.response?.data?.message || 'Gagal memproses laporan. Coba lagi.', 'error');
+        } finally {
+            setStatusUpdatingId(null);
+        }
+    };
+
+    const openPhotoViewer = (photos, startIndex = 0, title = 'Foto Bukti Laporan') => {
+        const items = (photos || [])
+            .map((photo) => storageUrl(photo?.path || photo))
+            .filter(Boolean);
+        if (!items.length) return;
+        setPhotoViewer({
+            open: true,
+            photos: items,
+            index: Math.max(0, Math.min(startIndex, items.length - 1)),
+            title,
+        });
+    };
+
+    const closePhotoViewer = () => setPhotoViewer((prev) => ({ ...prev, open: false }));
+    const prevPhoto = () => setPhotoViewer((prev) => ({ ...prev, index: Math.max(prev.index - 1, 0) }));
+    const nextPhoto = () => setPhotoViewer((prev) => ({ ...prev, index: Math.min(prev.index + 1, prev.photos.length - 1) }));
+
+    return (
+        <div className="page-grid">
+            {isAdmin && (
+                <div className="admin-hero-card">
+                    <div className="admin-hero-content">
+                        <h2 className="admin-hero-title">Admin Dashboard</h2>
+                        <p className="admin-hero-desc">
+                            Halaman ini khusus admin untuk verifikasi laporan pending dan monitoring data sistem.
+                        </p>
+                    </div>
+                </div>
+            )}
+
+            {!isAdmin && (
+                <div className="cta-card">
+                    <div className="cta-content">
+                        <h2 className="cta-title">Spot Teman Lupa</h2>
+                        <p className="cta-desc">Tangkap teman yang lupa melakukan kebiasaan. Poin diberikan setelah verifikasi admin.</p>
+                        <div className="cta-footer">
+                            <button className="spot-unified-btn" onClick={onOpenSpotting}>
+                                <span className="sub-left">
+                                    <svg className="sub-cam-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                                        <circle cx="12" cy="13" r="4" />
+                                    </svg>
+                                    <span className="sub-label">Mulai Spotting</span>
+                                </span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            <div className="stat-row">
+                {isAdmin ? (
+                    <>
+                        <StatCard label="Total Karyawan" value={nonAdminCount} emoji="👥" color="blue" />
+                        <StatCard label="Laporan Pending" value={pending.length} emoji="⏳" color="amber" />
+                        <StatCard label="Admin Aktif" value={adminCount} emoji="🛡️" color="purple" />
+                        <StatCard label="Total Rules" value={rules.length} emoji="📋" color="red" />
+                    </>
+                ) : (
+                    <>
+                        <StatCard label="Total Skor" value={myStats?.points ?? 0} emoji="⭐" color="amber" />
+                        <StatCard label="Hari Streak" value={myStats?.streak_days ?? 0} emoji="🔥" color="red" />
+                        <StatCard label="Total Spot" value={myStats?.total_reports ?? 0} emoji="📌" color="blue" />
+                        <StatCard label="Rank Saya" value={myStats?.rank ?? '-'} emoji="🏅" color="purple" />
+                    </>
+                )}
+            </div>
+
+            {isAdmin && (
+                <div className="card">
+                    <div className="card-header">
+                        <h3 className="card-title">🔔 Verifikasi Laporan Pending</h3>
+                        {pending.length > 0 && <span className="badge-count">{pending.length}</span>}
+                    </div>
+                    <div className="history-list">
+                        {pending.map((report) => (
+                            <div key={report.id} className="history-item pending-report">
+                                <div className="history-top">
+                                    <strong className="history-rule">{report.rule?.name}</strong>
+                                    <span className="badge pending">PENDING</span>
+                                </div>
+                                <small className="history-meta">
+                                    {report.reporter?.name || '-'} {'->'} {report.violator?.name || '-'}
+                                </small>
+                                {report.description && <p className="history-desc">{report.description}</p>}
+                                {report.photos && report.photos.length > 0 && (
+                                    <div className="report-photos">
+                                        {report.photos.map((p, i) => (
+                                            <button
+                                                type="button"
+                                                key={i}
+                                                className="report-thumb-btn"
+                                                onClick={() => openPhotoViewer(report.photos, i, `Bukti ${report.rule?.name || 'Laporan'}`)}
+                                                title={`Lihat foto ${i + 1}`}
+                                            >
+                                                <img src={storageUrl(p.path || p)} alt={`Bukti ${i + 1}`} className="report-thumb" />
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                                <div className="report-actions">
+                                    <button
+                                        type="button"
+                                        className="verify-btn"
+                                        onClick={() => updatePendingStatus(report.id, 'verified')}
+                                        disabled={statusUpdatingId === report.id}
+                                    >
+                                        {statusUpdatingId === report.id ? 'Memproses...' : 'Verify'}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="reject-btn"
+                                        onClick={() => updatePendingStatus(report.id, 'rejected')}
+                                        disabled={statusUpdatingId === report.id}
+                                    >
+                                        {statusUpdatingId === report.id ? 'Memproses...' : 'Reject'}
+                                    </button>
+                                </div>
+                            </div>
+                        ))}
+                        {pending.length === 0 && (
+                            <div className="empty-state">
+                                <span>✅</span>
+                                <p>Mantap! Tidak ada laporan pending</p>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
+
+            <div className="card">
+                <div className="card-header">
+                    <h3 className="card-title">🏆 Top 3 Leaderboard</h3>
+                    <span className="tag">All-time</span>
+                </div>
+                <div className="leaderboard-list">
+                    {topThree.length === 0 && [1, 2, 3].map((n) => <div key={n} className="skeleton h64" />)}
+                    {topThree.map((u, i) => (
+                        <LeaderboardRow key={u.id} user={u} rank={i + 1} />
+                    ))}
+                </div>
+            </div>
+
+            <div className="rules-card">
+                <h4 className="rules-title">Rules</h4>
+                <ul className="rules-list">
+                    <li><span className="rule-dot green" />Spotting terverifikasi: <strong>+1 poin</strong></li>
+                    <li><span className="rule-dot red" />Kena spotting terverifikasi: <strong>-1 poin</strong></li>
+                    <li><span className="rule-dot blue" />Poin dihitung setelah verifikasi admin</li>
+                </ul>
+            </div>
+            <ImagePreviewModal
+                open={photoViewer.open}
+                photos={photoViewer.photos}
+                index={photoViewer.index}
+                title={photoViewer.title}
+                onClose={closePhotoViewer}
+                onPrev={prevPhoto}
+                onNext={nextPhoto}
+            />
+        </div>
+    );
+}
+
+/* ————————————————————————————————————————————————————————————
+    WEBCAM MODAL — Live Camera Preview
+———————————————————————————————————————————————————————————— */
+function WebcamModal({ onCapture, onClose }) {
+    const videoRef = useRef(null);
+    const canvasRef = useRef(null);
+    const streamRef = useRef(null);
+    const [facingMode, setFacingMode] = useState('environment');
+    const [ready, setReady] = useState(false);
+    const [error, setError] = useState('');
+    const [flash, setFlash] = useState(false);
+
+    const startCamera = async (mode) => {
+        // Stop previous stream
+        if (streamRef.current) {
+            streamRef.current.getTracks().forEach((t) => t.stop());
+            streamRef.current = null;
+        }
+        setReady(false);
+        setError('');
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: mode, width: { ideal: 1280 }, height: { ideal: 720 } },
+                audio: false,
+            });
+            streamRef.current = stream;
+            if (videoRef.current) {
+                videoRef.current.srcObject = stream;
+            }
+        } catch (err) {
+            // Fallback: try without facingMode constraint (desktop)
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                streamRef.current = stream;
+                if (videoRef.current) videoRef.current.srcObject = stream;
+            } catch {
+                setError('Kamera tidak dapat diakses. Pastikan izin kamera sudah diberikan di browser.');
+            }
+        }
+    };
+
+    useEffect(() => {
+        startCamera(facingMode);
+        return () => {
+            if (streamRef.current) {
+                streamRef.current.getTracks().forEach((t) => t.stop());
+            }
+        };
+    }, [facingMode]);
+
+    const flipCamera = () => {
+        setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'));
+    };
+
+    const capture = () => {
+        const video = videoRef.current;
+        const canvas = canvasRef.current;
+        if (!video || !canvas || !ready) return;
+
+        // Flash animation
+        setFlash(true);
+        setTimeout(() => setFlash(false), 300);
+
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const ctx = canvas.getContext('2d');
+
+        // Mirror for front camera
+        if (facingMode === 'user') {
+            ctx.translate(canvas.width, 0);
+            ctx.scale(-1, 1);
+        }
+        ctx.drawImage(video, 0, 0);
+
+        canvas.toBlob(
+            (blob) => {
+                if (!blob) return;
+                const file = new File([blob], `foto-${Date.now()}.jpg`, { type: 'image/jpeg' });
+                // Stop stream before calling onCapture
+                if (streamRef.current) {
+                    streamRef.current.getTracks().forEach((t) => t.stop());
+                    streamRef.current = null;
+                }
+                onCapture(file);
+            },
+            'image/jpeg',
+            0.92,
+        );
+    };
+
+    return (
+        <div className="webcam-overlay" onClick={onClose}>
+            <div className="webcam-modal" onClick={(e) => e.stopPropagation()}>
+                {/* Header */}
+                <div className="webcam-header">
+                    <button className="wcam-close-btn" onClick={onClose}><IconClose /></button>
+                    <span className="wcam-title">Ambil Foto Bukti</span>
+                    <button className="wcam-flip-btn" onClick={flipCamera} title="Balik kamera">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M1 4v6h6" /><path d="M23 20v-6h-6" />
+                            <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10M23 14l-4.64 4.36A9 9 0 0 1 3.51 15" />
+                        </svg>
+                    </button>
+                </div>
+
+                {/* Viewfinder */}
+                <div className="webcam-viewfinder">
+                    {error ? (
+                        <div className="webcam-error">
+                            <span>CAM</span>
+                            <p>{error}</p>
+                        </div>
+                    ) : (
+                        <>
+                            <video
+                                ref={videoRef}
+                                autoPlay
+                                playsInline
+                                muted
+                                className={`webcam-video ${facingMode === 'user' ? 'mirrored' : ''}`}
+                                onCanPlay={() => setReady(true)}
+                            />
+                            {/* Viewfinder guides */}
+                            <div className="vf-corner vf-tl" />
+                            <div className="vf-corner vf-tr" />
+                            <div className="vf-corner vf-bl" />
+                            <div className="vf-corner vf-br" />
+                            {/* Flash */}
+                            {flash && <div className="wcam-flash" />}
+                            {!ready && (
+                                <div className="webcam-loading">
+                                    <span className="btn-spinner" style={{ borderColor: 'rgba(255,255,255,0.3)', borderTopColor: '#fff', width: 36, height: 36, borderWidth: 3 }} />
+                                    <p>Memuat kamera...</p>
+                                </div>
+                            )}
+                        </>
+                    )}
+                </div>
+
+                {/* Capture Button */}
+                <div className="webcam-footer">
+                    <p className="wcam-hint">Arahkan kamera ke bukti spotting</p>
+                    <button
+                        className={`capture-btn ${!ready || !!error ? 'capture-btn-disabled' : ''}`}
+                        onClick={capture}
+                        disabled={!ready || !!error}
+                    >
+                        <div className="capture-ring">
+                            <div className="capture-dot" />
+                        </div>
+                    </button>
+                    <p className="wcam-hint" style={{ visibility: 'hidden' }}>placeholder</p>
+                </div>
+            </div>
+            <canvas ref={canvasRef} style={{ display: 'none' }} />
+        </div>
+    );
+}
+
+/* ————————————————————————————————————————————————————————————
+    SPOTTING MODAL — 2-Step Flow
+———————————————————————————————————————————————————————————— */
+function SpottingModal({ api, isOpen, onClose, onSubmitted, currentUserId }) {
+    const galleryInputRef = useRef(null);
+
+    const [step, setStep] = useState(1); // 1 = photo picker, 2 = form
+    const [webcamOpen, setWebcamOpen] = useState(false);
+    const [rules, setRules] = useState([]);
+    const [users, setUsers] = useState([]);
+    const [submitting, setSubmitting] = useState(false);
+    const [error, setError] = useState('');
+    const [photos, setPhotos] = useState([]);
+    const [photoPreviews, setPhotoPreviews] = useState([]);
+    const [form, setForm] = useState({ rule_id: '', violator_id: '', description: '' });
+
+    useEffect(() => {
+        if (!isOpen) return;
+        setStep(1);
+        setWebcamOpen(false);
+        setError('');
+        setForm({ rule_id: '', violator_id: '', description: '' });
+        setPhotos([]);
+        setPhotoPreviews([]);
+        api.get('/rules').then((res) => setRules(res.data));
+        api.get('/users').then((res) => setUsers(res.data.filter((u) => u.id !== currentUserId)));
+    }, [isOpen]);
+
+    if (!isOpen) return null;
+
+    /* — Add a single File object (from webcam or gallery) — */
+    const addFile = (file) => {
+        const merged = [...photos, file].slice(0, 3);
+        setPhotos(merged);
+        const prevURLs = merged.map((f) => URL.createObjectURL(f));
+        setPhotoPreviews(prevURLs);
+        setWebcamOpen(false);
+        setStep(2);
+    };
+
+    /* — Add files from gallery input — */
+    const addFiles = (incoming) => {
+        if (!incoming || incoming.length === 0) return;
+        const newFiles = Array.from(incoming);
+        const merged = [...photos, ...newFiles].slice(0, 3);
+        setPhotos(merged);
+        const prevURLs = merged.map((f) => URL.createObjectURL(f));
+        setPhotoPreviews(prevURLs);
+        setStep(2);
+    };
+
+    const removePhoto = (idx) => {
+        const newPhotos = photos.filter((_, i) => i !== idx);
+        URL.revokeObjectURL(photoPreviews[idx]);
+        const newPreviews = photoPreviews.filter((_, i) => i !== idx);
+        setPhotos(newPhotos);
+        setPhotoPreviews(newPreviews);
+    };
+
+    const submit = async (event) => {
+        event.preventDefault();
+        if (photos.length === 0) {
+            setError('Foto wajib diisi sebelum kirim spotting.');
+            return;
+        }
+        if (!form.violator_id) {
+            setError('Pilih teman terlebih dahulu.');
+            return;
+        }
+        if (!form.rule_id) {
+            setError('Pilih jenis lupa terlebih dahulu.');
+            return;
+        }
+        setError('');
+        setSubmitting(true);
+        try {
+            const fd = new FormData();
+            fd.append('rule_id', form.rule_id);
+            fd.append('violator_id', form.violator_id);
+            fd.append('description', form.description);
+            photos.forEach((photo) => fd.append('photos[]', photo));
+            await api.post('/violations', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+            photoPreviews.forEach((url) => URL.revokeObjectURL(url));
+            onSubmitted();
+            onClose();
+        } catch (err) {
+            setError(err.response?.data?.message || 'Gagal mengirim spotting');
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    return (
+        <>
+            {/* — Webcam Live Camera — */}
+            {webcamOpen && (
+                <WebcamModal
+                    onCapture={(file) => addFile(file)}
+                    onClose={() => setWebcamOpen(false)}
+                />
+            )}
+
+            <div className="modal-overlay" onClick={onClose}>
+                <div className={`modal-card ${step === 1 ? 'modal-photo-step' : ''}`} onClick={(e) => e.stopPropagation()}>
+
+                    {/* ——— STEP 1: Photo Picker ——— */}
+                    {step === 1 && (
+                        <div className="photo-picker">
+                            {/* Header */}
+                            <div className="modal-header">
+                                <button type="button" className="modal-close-btn" onClick={onClose}>
+                                    <IconClose />
+                                </button>
+                                <span className="modal-header-title">Spot Teman Lupa</span>
+                                <div style={{ width: 36 }} />
+                            </div>
+
+                            {/* Camera Icon */}
+                            <div className="pp-icon-wrap">
+                                <div className="pp-icon-circle">
+                                    <IconCamera />
+                                </div>
+                            </div>
+
+                            {/* Title & Desc */}
+                            <div className="pp-text">
+                                <h2>Ambil Bukti Foto</h2>
+                                <p>Tangkap momen temanmu yang lupa!<br />Foto ini akan jadi bukti spotting.</p>
+                            </div>
+
+                            {/* Buttons */}
+                            <div className="pp-actions">
+                                <button
+                                    type="button"
+                                    className="pp-camera-btn"
+                                    onClick={() => setWebcamOpen(true)}
+                                >
+                                    <IconCamera />
+                                    Buka Kamera
+                                </button>
+                                <button
+                                    type="button"
+                                    className="pp-gallery-btn"
+                                    onClick={() => galleryInputRef.current?.click()}
+                                >
+                                    <IconGallery />
+                                    Pilih dari Galeri
+                                </button>
+                            </div>
+
+                            {/* Rules Info */}
+                            <div className="pp-rules">
+                                <span className="pp-rule-item pp-red">Lupa kebiasaan: -1</span>
+                                <span className="pp-rule-item pp-green">Spotting teman lupa: +1</span>
+                            </div>
+
+                            {/* Gallery input only */}
+                            <input
+                                ref={galleryInputRef}
+                                style={{ display: 'none' }}
+                                type="file"
+                                accept="image/*"
+                                multiple
+                                onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }}
+                            />
+                        </div>
+                    )}
+
+
+
+                    {/* ——— STEP 2: Form ——— */}
+                    {step === 2 && (
+                        <div className="spot-form-step">
+                            {/* Header */}
+                            <div className="modal-header">
+                                <button type="button" className="modal-close-btn" onClick={() => setStep(1)}>
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                        <line x1="19" y1="12" x2="5" y2="12" /><polyline points="12 19 5 12 12 5" />
+                                    </svg>
+                                </button>
+                                <span className="modal-header-title">Spot Teman Lupa</span>
+                                <div style={{ width: 36 }} />
+                            </div>
+
+                            {/* Photo Previews */}
+                            {photoPreviews.length > 0 ? (
+                                <div className="photo-preview-grid">
+                                    {photoPreviews.map((url, idx) => (
+                                        <div key={idx} className="photo-preview-item">
+                                            <img src={url} alt={`Foto ${idx + 1}`} />
+                                            <button
+                                                type="button"
+                                                className="photo-remove-btn"
+                                                onClick={() => removePhoto(idx)}
+                                            >
+                                                <IconTrash />
+                                            </button>
+                                        </div>
+                                    ))}
+                                    {photoPreviews.length < 3 && (
+                                        <button
+                                            type="button"
+                                            className="photo-add-more"
+                                            onClick={() => galleryInputRef.current?.click()}
+                                        >
+                                            <span>+</span>
+                                            <small>Tambah</small>
+                                        </button>
+                                    )}
+                                </div>
+                            ) : (
+                                <button
+                                    type="button"
+                                    className="add-photo-placeholder"
+                                    onClick={() => setStep(1)}
+                                >
+                                    <IconCamera />
+                                    <span>Tambah Bukti Foto</span>
+                                </button>
+                            )}
+
+                            {/* Form */}
+                            <form onSubmit={submit} className="spot-form">
+                                <div className="field-group">
+                                    <label>Pilih Teman</label>
+                                    <select required value={form.violator_id} onChange={(e) => setForm({ ...form, violator_id: e.target.value })}>
+                                        <option value="">Pilih teman...</option>
+                                        {users.map((u) => (
+                                            <option key={u.id} value={u.id}>{u.name}</option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <div className="field-group">
+                                    <label>Jenis Lupa</label>
+                                    <select required value={form.rule_id} onChange={(e) => setForm({ ...form, rule_id: e.target.value })}>
+                                        <option value="">Pilih kebiasaan...</option>
+                                        {rules.map((rule) => (
+                                            <option key={rule.id} value={rule.id}>{rule.name}</option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <div className="field-group">
+                                    <label>Catatan (Opsional)</label>
+                                    <textarea
+                                        rows={3}
+                                        value={form.description}
+                                        placeholder="Contoh: Jam 10.15, ruang rapat"
+                                        onChange={(e) => setForm({ ...form, description: e.target.value })}
+                                    />
+                                </div>
+
+                                {error && <p className="error-msg">{error}</p>}
+
+                                <button
+                                    type="submit"
+                                    className="primary-btn"
+                                    disabled={submitting || photos.length === 0 || !form.violator_id || !form.rule_id}
+                                >
+                                    {submitting ? <span className="btn-spinner" /> : (
+                                        <><IconSend /> Kirim Spot! +1</>
+                                    )}
+                                </button>
+                            </form>
+
+                            {/* Hidden gallery input for add-more */}
+                            <input
+                                ref={galleryInputRef}
+                                hidden
+                                type="file"
+                                accept="image/*"
+                                multiple
+                                onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }}
+                            />
+                        </div>
+                    )}
+                </div>
+            </div>
+        </>
+    );
+}
+
+/* ————————————————————————————————————————————————————————————
+    LEADERBOARD PAGE
+———————————————————————————————————————————————————————————— */
+function LeaderboardPage({ api }) {
+    const [period, setPeriod] = useState('all-time');
+    const [department, setDepartment] = useState('all');
+    const [rows, setRows] = useState([]);
+
+    useEffect(() => {
+        const query = `/dashboard/leaderboard?period=${period}&department=${encodeURIComponent(department)}`;
+        api.get(query).then((res) => setRows(res.data));
+    }, [period, department]);
+
+    return (
+        <div className="page-grid">
+            <div className="card">
+                <div className="card-header">
+                    <h3 className="card-title">🏆 Leaderboard</h3>
+                </div>
+                <div className="filter-row">
+                    <select value={period} onChange={(e) => setPeriod(e.target.value)}>
+                        {PERIODS.map((opt) => (
+                            <option key={opt.id} value={opt.id}>{opt.label}</option>
+                        ))}
+                    </select>
+                    <select value={department} onChange={(e) => setDepartment(e.target.value)}>
+                        <option value="all">Semua Departemen</option>
+                        {DEPARTMENTS.filter((dep) => dep !== 'all').map((dep) => (
+                            <option key={dep} value={dep}>{dep}</option>
+                        ))}
+                    </select>
+                </div>
+                <div className="leaderboard-list">
+                    {rows.length === 0 && [1, 2, 3].map((n) => <div key={n} className="skeleton h64" />)}
+                    {rows.map((row, i) => (
+                        <LeaderboardRow key={row.id} user={row} rank={i + 1} />
+                    ))}
+                    {rows.length === 0 && (
+                        <div className="empty-state">
+                            <span>📊</span>
+                            <p>Belum ada data untuk filter ini</p>
+                        </div>
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+}
+
+/* ————————————————————————————————————————————————————————————
+    PROFILE PAGE
+———————————————————————————————————————————————————————————— */
+function ProfilePage({ api, onUserUpdate, onToast }) {
+    const [data, setData] = useState(null);
+    const [form, setForm] = useState({ name: '', age: '', department: '', position: '' });
+    const [passwordForm, setPasswordForm] = useState({
+        current_password: '',
+        password: '',
+        password_confirmation: '',
+    });
+    const [passwordLoading, setPasswordLoading] = useState(false);
+    const [passwordError, setPasswordError] = useState('');
+    const [photoPreview, setPhotoPreview] = useState(null);
+    const [photoViewer, setPhotoViewer] = useState({ open: false, photos: [], index: 0, title: '' });
+    const [showCurrentPw, setShowCurrentPw] = useState(false);
+    const [showNewPw, setShowNewPw] = useState(false);
+    const [showConfirmPw, setShowConfirmPw] = useState(false);
+
+    const load = () => {
+        api.get('/profile').then((res) => {
+            setData(res.data);
+            setForm({
+                name: res.data.profile.name || '',
+                age: res.data.profile.age || '',
+                department: res.data.profile.department || '',
+                position: res.data.profile.position || '',
+            });
+        });
+    };
+
+    useEffect(load, []);
+
+    const saveProfile = async (event) => {
+        event.preventDefault();
+        const payload = {
+            ...form,
+            age: form.age === '' ? null : Number(form.age),
+            department: form.department || null,
+        };
+        const { data: profile } = await api.put('/profile', payload);
+        onUserUpdate(profile);
+        onToast('Profil berhasil diperbarui');
+        load();
+    };
+
+    const uploadPhoto = async (event) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        const preview = URL.createObjectURL(file);
+        setPhotoPreview(preview);
+        const fd = new FormData();
+        fd.append('photo', file);
+        const { data: profile } = await api.post('/profile/photo', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+        onUserUpdate(profile);
+        onToast('Foto profil diperbarui');
+        load();
+    };
+
+    const resetPassword = async (event) => {
+        event.preventDefault();
+        setPasswordError('');
+        setPasswordLoading(true);
+        try {
+            await api.put('/profile/password', passwordForm);
+            setPasswordForm({
+                current_password: '',
+                password: '',
+                password_confirmation: '',
+            });
+            onToast('Password berhasil diperbarui');
+        } catch (err) {
+            setPasswordError(err.response?.data?.message || 'Gagal memperbarui password');
+        } finally {
+            setPasswordLoading(false);
+        }
+    };
+
+    const openPhotoViewer = (photos, startIndex = 0, title = 'Foto Riwayat Spotting') => {
+        const items = (photos || [])
+            .map((photo) => storageUrl(photo?.path || photo))
+            .filter(Boolean);
+        if (!items.length) return;
+        setPhotoViewer({
+            open: true,
+            photos: items,
+            index: Math.max(0, Math.min(startIndex, items.length - 1)),
+            title,
+        });
+    };
+
+    const closePhotoViewer = () => setPhotoViewer((prev) => ({ ...prev, open: false }));
+    const prevPhoto = () => setPhotoViewer((prev) => ({ ...prev, index: Math.max(prev.index - 1, 0) }));
+    const nextPhoto = () => setPhotoViewer((prev) => ({ ...prev, index: Math.min(prev.index + 1, prev.photos.length - 1) }));
+
+    if (!data) return (
+        <div className="page-grid">
+            <div className="skeleton h200" />
+            <div className="skeleton h300" />
+        </div>
+    );
+
+    const profilePhotoUrl = photoPreview || storageUrl(data.profile.photo);
+    const isProfileAdmin = data.profile?.role === 'admin';
+
+    return (
+        <div className="page-grid profile-grid">
+            {/* Profile Summary */}
+            <div className="card profile-summary-card">
+                <div className="profile-avatar-wrap">
+                    <div className="profile-avatar-ring">
+                        {profilePhotoUrl ? (
+                            <img src={profilePhotoUrl} alt={data.profile.name} className="profile-avatar-img" />
+                        ) : (
+                            <div className="profile-avatar-initials">{initials(data.profile.name)}</div>
+                        )}
+                    </div>
+                    <label className="photo-upload-btn" title="Ganti foto">
+                        <IconCamera />
+                        <input type="file" accept="image/*" onChange={uploadPhoto} style={{ display: 'none' }} />
+                    </label>
+                </div>
+                <h3 className="profile-name">{data.profile.name}</h3>
+                <p className="profile-dept">{data.profile.department || 'No department'}</p>
+            </div>
+
+            {/* Edit Form */}
+            <div className="card">
+                <div className="card-header">
+                    <h3 className="card-title">✏️ Edit Profil</h3>
+                </div>
+                <form onSubmit={saveProfile} className="spot-form">
+                    <div className="field-group">
+                        <label>Nama Lengkap</label>
+                        <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Nama lengkap" />
+                    </div>
+                    <div className="field-group">
+                        <label>Umur</label>
+                        <input type="number" value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })} placeholder="Umur" />
+                    </div>
+                    <div className="field-group">
+                        <label>Departemen</label>
+                        <select value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })}>
+                            <option value="">Pilih departemen</option>
+                            {DEPARTMENTS.filter((dep) => dep !== 'all').map((dep) => (
+                                <option key={dep} value={dep}>{dep}</option>
+                            ))}
+                        </select>
+                    </div>
+                    <div className="field-group">
+                        <label>Jabatan</label>
+                        <input value={form.position} onChange={(e) => setForm({ ...form, position: e.target.value })} placeholder="Jabatan" />
+                    </div>
+                    <button type="submit" className="primary-btn">Simpan Profil</button>
+                </form>
+            </div>
+
+            {!isProfileAdmin && (
+                <div className="card">
+                    <div className="card-header">
+                        <h3 className="card-title">📋 Riwayat Spotting</h3>
+                    </div>
+                    <div className="history-list">
+                        {data.history.map((record) => (
+                            <div key={record.id} className="history-item">
+                                <div className="history-top">
+                                    <strong className="history-rule">{record.rule?.name}</strong>
+                                    <span className={STATUS_CLASS[record.status]}>{record.status.toUpperCase()}</span>
+                                </div>
+                                <small className="history-meta">
+                                    {record.violator?.name} - {new Date(record.incident_at).toLocaleString()}
+                                </small>
+                                {record.description && <p className="history-desc">{record.description}</p>}
+                                {record.photos && record.photos.length > 0 && (
+                                    <div className="report-photos">
+                                        {record.photos.map((p, i) => (
+                                            <button
+                                                type="button"
+                                                key={i}
+                                                className="report-thumb-btn"
+                                                onClick={() => openPhotoViewer(record.photos, i, `Bukti ${record.rule?.name || 'Riwayat Spotting'}`)}
+                                                title={`Lihat foto ${i + 1}`}
+                                            >
+                                                <img src={storageUrl(p.path || p)} alt={`Bukti ${i + 1}`} className="report-thumb" />
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        ))}
+                        {data.history.length === 0 && (
+                            <div className="empty-state">
+                                <span>🗂️</span>
+                                <p>Belum ada riwayat spotting</p>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
+
+            {/* Reset Password */}
+            <div className="card">
+                <div className="card-header">
+                    <h3 className="card-title">🔒 Reset Password</h3>
+                </div>
+                <form onSubmit={resetPassword} className="spot-form">
+                    <div className="field-group">
+                        <label>Password Saat Ini</label>
+                        <div className="password-field">
+                            <input
+                                type={showCurrentPw ? 'text' : 'password'}
+                                required
+                                value={passwordForm.current_password}
+                                onChange={(e) => setPasswordForm({ ...passwordForm, current_password: e.target.value })}
+                                placeholder="Masukkan password saat ini"
+                            />
+                            <button type="button" className="password-toggle-btn" onClick={() => setShowCurrentPw((p) => !p)} title={showCurrentPw ? 'Sembunyikan' : 'Lihat'}>
+                                {showCurrentPw ? <IconEyeOff /> : <IconEye />}
+                            </button>
+                        </div>
+                    </div>
+                    <div className="field-group">
+                        <label>Password Baru</label>
+                        <div className="password-field">
+                            <input
+                                type={showNewPw ? 'text' : 'password'}
+                                required
+                                minLength={6}
+                                value={passwordForm.password}
+                                onChange={(e) => setPasswordForm({ ...passwordForm, password: e.target.value })}
+                                placeholder="Minimal 6 karakter"
+                            />
+                            <button type="button" className="password-toggle-btn" onClick={() => setShowNewPw((p) => !p)} title={showNewPw ? 'Sembunyikan' : 'Lihat'}>
+                                {showNewPw ? <IconEyeOff /> : <IconEye />}
+                            </button>
+                        </div>
+                    </div>
+                    <div className="field-group">
+                        <label>Konfirmasi Password Baru</label>
+                        <div className="password-field">
+                            <input
+                                type={showConfirmPw ? 'text' : 'password'}
+                                required
+                                minLength={6}
+                                value={passwordForm.password_confirmation}
+                                onChange={(e) => setPasswordForm({ ...passwordForm, password_confirmation: e.target.value })}
+                                placeholder="Ulangi password baru"
+                            />
+                            <button type="button" className="password-toggle-btn" onClick={() => setShowConfirmPw((p) => !p)} title={showConfirmPw ? 'Sembunyikan' : 'Lihat'}>
+                                {showConfirmPw ? <IconEyeOff /> : <IconEye />}
+                            </button>
+                        </div>
+                    </div>
+                    {passwordError && <p className="error-msg">{passwordError}</p>}
+                    <button type="submit" className="primary-btn" disabled={passwordLoading}>
+                        {passwordLoading ? <span className="btn-spinner" /> : 'Simpan Password Baru'}
+                    </button>
+                </form>
+            </div>
+            <ImagePreviewModal
+                open={photoViewer.open}
+                photos={photoViewer.photos}
+                index={photoViewer.index}
+                title={photoViewer.title}
+                onClose={closePhotoViewer}
+                onPrev={prevPhoto}
+                onNext={nextPhoto}
+            />
+        </div>
+    );
+}
+
+/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+    ADMIN PAGE
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
+function AdminPage({ api, onToast }) {
+    const [users, setUsers] = useState([]);
+    const [rules, setRules] = useState([]);
+    const [deletedRules, setDeletedRules] = useState([]);
+    const [ruleForm, setRuleForm] = useState({ name: '', description: '', category: 'Internal Behavior' });
+
+    /* â”€â”€ Report Download State â”€â”€ */
+    const [reportPeriod, setReportPeriod] = useState('monthly');
+    const [reportDate, setReportDate] = useState(() => new Date().toISOString().slice(0, 10));
+    const [reportMonth, setReportMonth] = useState(() => new Date().toISOString().slice(0, 7));
+    const [reportYear, setReportYear] = useState(() => String(new Date().getFullYear()));
+    const [downloading, setDownloading] = useState(null); // 'excel' | 'pdf' | null
+
+    const load = () => {
+        api.get('/admin/users').then((res) => setUsers(res.data));
+        api.get('/rules').then((res) => setRules(res.data));
+        api.get('/admin/rules/deleted').then((res) => setDeletedRules(res.data));
+    };
+
+    useEffect(load, []);
+
+    const addRule = async (event) => {
+        event.preventDefault();
+        await api.post('/admin/rules', ruleForm);
+        setRuleForm({ name: '', description: '', category: 'Internal Behavior' });
+        onToast('Rule berhasil ditambahkan');
+        load();
+    };
+
+    const formatDateTime = (value) => {
+        if (!value) return '-';
+        return new Date(value).toLocaleString('id-ID', {
+            year: 'numeric',
+            month: 'short',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+        });
+    };
+
+    const deleteRule = async (rule) => {
+        const message = [
+            `Apakah kamu yakin ingin menghapus peraturan "${rule.name}"?`,
+            '',
+            'Pastikan kamu yakin terhadap keputusanmu.',
+            'Rule yang dihapus dapat dikembalikan jika belum lebih dari 30 hari.',
+            'Setelah lewat 30 hari, rule akan terhapus permanen secara otomatis.',
+        ].join('\n');
+
+        if (!window.confirm(message)) return;
+
+        try {
+            const { data } = await api.delete(`/admin/rules/${rule.id}`);
+            onToast(data?.message || 'Rule dipindahkan ke arsip');
+            load();
+        } catch (error) {
+            onToast(error?.response?.data?.message || 'Gagal menghapus rule', 'error');
+        }
+    };
+
+    const restoreRule = async (ruleId) => {
+        try {
+            const { data } = await api.patch(`/admin/rules/${ruleId}/restore`);
+            onToast(data?.message || 'Rule berhasil dipulihkan');
+            load();
+        } catch (error) {
+            onToast(error?.response?.data?.message || 'Gagal memulihkan rule', 'error');
+        }
+    };
+
+    /* â”€â”€ Download Handler â”€â”€ */
+    const downloadReport = async (format) => {
+        if (downloading) return;
+        setDownloading(format);
+
+        const params = { format, period: reportPeriod };
+        if (reportPeriod === 'daily') params.date = reportDate;
+        if (reportPeriod === 'monthly') params.month = reportMonth;
+        if (reportPeriod === 'yearly') params.year = reportYear;
+
+        const endpoint = format === 'excel' ? '/admin/export/excel' : '/admin/export/pdf';
+        const ext = format === 'excel' ? 'csv' : 'pdf';
+        const label = reportPeriod === 'daily'
+            ? reportDate
+            : reportPeriod === 'monthly'
+                ? reportMonth
+                : reportYear;
+
+        try {
+            const res = await api.get(endpoint, { params, responseType: 'blob' });
+            const url = URL.createObjectURL(res.data);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `laporan-poin-${reportPeriod}-${label}.${ext}`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            onToast(`Laporan ${format.toUpperCase()} berhasil didownload`);
+        } catch {
+            onToast('Gagal mendownload laporan', 'error');
+        } finally {
+            setDownloading(null);
+        }
+    };
+
+    return (
+        <div className="page-grid">
+            {/* User Management */}
+            <div className="card">
+                <div className="card-header">
+                    <h3 className="card-title">👥 Manajemen User</h3>
+                </div>
+                <div className="history-list">
+                    {users.map((u) => (
+                        <div key={u.id} className="history-item">
+                            <div className="between">
+                                <div className="user-row">
+                                    <Avatar user={u} size={36} />
+                                    <div>
+                                        <strong>{u.name}</strong>
+                                        <small style={{ display: 'block', color: 'var(--muted)' }}>{u.department || '-'} - {u.role}</small>
+                                    </div>
+                                </div>
+                                <span className="point-chip">{u.points} pts</span>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+
+            {/* â”€â”€ Download Laporan Poin â”€â”€ */}
+            <div className="card report-panel">
+                <div className="card-header">
+                    <h3 className="card-title">📊 Download Laporan Poin</h3>
+                </div>
+                <div className="report-body">
+                    <p className="report-hint">Pilih periode dan format file, lalu unduh laporan poin karyawan.</p>
+
+                    {/* Filter Row */}
+                    <div className="report-filter-row">
+                        {/* Period Selector */}
+                        <div className="field-group">
+                            <label>Periode</label>
+                            <select value={reportPeriod} onChange={(e) => setReportPeriod(e.target.value)}>
+                                <option value="daily">Harian</option>
+                                <option value="monthly">Bulanan</option>
+                                <option value="yearly">Tahunan</option>
+                            </select>
+                        </div>
+
+                        {/* Conditional Date Picker */}
+                        <div className="field-group">
+                            <label>
+                                {reportPeriod === 'daily' ? 'Tanggal' : reportPeriod === 'monthly' ? 'Bulan' : 'Tahun'}
+                            </label>
+                            {reportPeriod === 'daily' && (
+                                <input type="date" value={reportDate} onChange={(e) => setReportDate(e.target.value)} />
+                            )}
+                            {reportPeriod === 'monthly' && (
+                                <input type="month" value={reportMonth} onChange={(e) => setReportMonth(e.target.value)} />
+                            )}
+                            {reportPeriod === 'yearly' && (
+                                <input
+                                    type="number"
+                                    value={reportYear}
+                                    min="2020"
+                                    max="2035"
+                                    onChange={(e) => setReportYear(e.target.value)}
+                                    placeholder="Contoh: 2026"
+                                />
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Download Buttons */}
+                    <div className="report-dl-row">
+                        {/* Excel */}
+                        <button
+                            className="dl-btn dl-btn-excel"
+                            onClick={() => downloadReport('excel')}
+                            disabled={!!downloading}
+                            title="Download sebagai CSV (Excel)"
+                        >
+                            {downloading === 'excel' ? (
+                                <span className="btn-spinner" />
+                            ) : (
+                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                    <polyline points="14 2 14 8 20 8" />
+                                    <line x1="8" y1="13" x2="16" y2="13" />
+                                    <line x1="8" y1="17" x2="16" y2="17" />
+                                    <polyline points="10 9 9 9 8 9" />
+                                </svg>
+                            )}
+                            {downloading === 'excel' ? 'Memproses...' : 'Download Excel (CSV)'}
+                        </button>
+
+                        {/* PDF */}
+                        <button
+                            className="dl-btn dl-btn-pdf"
+                            onClick={() => downloadReport('pdf')}
+                            disabled={!!downloading}
+                            title="Download sebagai PDF"
+                        >
+                            {downloading === 'pdf' ? (
+                                <span className="btn-spinner" />
+                            ) : (
+                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                    <polyline points="14 2 14 8 20 8" />
+                                    <line x1="9" y1="15" x2="15" y2="15" />
+                                </svg>
+                            )}
+                            {downloading === 'pdf' ? 'Memproses...' : 'Download PDF'}
+                        </button>
+                    </div>
+
+                    <p className="report-note">
+                        Catatan: Laporan hanya menghitung spotting yang sudah <strong>diverifikasi</strong>.
+                    </p>
+                </div>
+            </div>
+
+            {/* Rules CRUD */}
+            <div className="card">
+                <div className="card-header">
+                    <h3 className="card-title">📋 Master Rules</h3>
+                </div>
+                <form className="spot-form" onSubmit={addRule}>
+                    <div className="field-group">
+                        <label>Nama Rule</label>
+                        <input required placeholder="Nama rule" value={ruleForm.name} onChange={(e) => setRuleForm({ ...ruleForm, name: e.target.value })} />
+                    </div>
+                    <div className="field-group">
+                        <label>Kategori</label>
+                        <input placeholder="Kategori" value={ruleForm.category} onChange={(e) => setRuleForm({ ...ruleForm, category: e.target.value })} />
+                    </div>
+                    <div className="field-group">
+                        <label>Deskripsi</label>
+                        <textarea placeholder="Deskripsi rule" value={ruleForm.description} onChange={(e) => setRuleForm({ ...ruleForm, description: e.target.value })} />
+                    </div>
+                    <button type="submit" className="primary-btn">+ Tambah Rule</button>
+                </form>
+
+                <p className="rule-softdelete-note">
+                    Rule yang dihapus tidak langsung hilang dari database dan bisa di-restore dalam 30 hari.
+                    Setelah lebih dari 30 hari, rule otomatis dihapus permanen.
+                </p>
+
+                <div className="history-list" style={{ marginTop: 8 }}>
+                    {rules.map((rule) => (
+                        <div key={rule.id} className="history-item">
+                            <div className="between">
+                                <div>
+                                    <strong>{rule.name}</strong>
+                                    <small style={{ display: 'block', color: 'var(--muted)' }}>{rule.category || '-'}</small>
+                                </div>
+                                <button
+                                    type="button"
+                                    className="reject-btn"
+                                    onClick={() => deleteRule(rule)}
+                                >
+                                    Hapus
+                                </button>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+
+            <div className="card">
+                <div className="card-header">
+                    <h3 className="card-title">♻️ Restore Rules</h3>
+                    <span className="tag">{deletedRules.length}</span>
+                </div>
+                <div className="history-list">
+                    {deletedRules.map((rule) => (
+                        <div key={rule.id} className="history-item">
+                            <div className="between">
+                                <div>
+                                    <strong>{rule.name}</strong>
+                                    <small className="deleted-rule-meta">
+                                        {rule.category || '-'} - Dihapus {formatDateTime(rule.deleted_at)}
+                                    </small>
+                                    <small className="deleted-rule-meta">
+                                        Sisa waktu restore: {rule.days_left} hari
+                                    </small>
+                                </div>
+                                <button
+                                    type="button"
+                                    className="verify-btn"
+                                    onClick={() => restoreRule(rule.id)}
+                                >
+                                    Restore
+                                </button>
+                            </div>
+                        </div>
+                    ))}
+                    {deletedRules.length === 0 && (
+                        <div className="empty-state">
+                            <span>♻️</span>
+                            <p>Tidak ada rule terhapus. Data yang lebih dari 30 hari akan hilang otomatis.</p>
+                        </div>
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+}
+
+/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+    SHARED COMPONENTS
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
+function ImagePreviewModal({ open, photos = [], index = 0, title = 'Preview Gambar', onClose, onPrev, onNext }) {
+    useEffect(() => {
+        if (!open) return undefined;
+
+        const handleKeyDown = (event) => {
+            if (event.key === 'Escape') onClose?.();
+            if (event.key === 'ArrowLeft') onPrev?.();
+            if (event.key === 'ArrowRight') onNext?.();
+        };
+
+        document.addEventListener('keydown', handleKeyDown);
+        return () => document.removeEventListener('keydown', handleKeyDown);
+    }, [open, onClose, onPrev, onNext]);
+
+    if (!open || photos.length === 0) return null;
+
+    const safeIndex = Math.max(0, Math.min(index, photos.length - 1));
+
+    return (
+        <div className="image-preview-overlay" onClick={onClose}>
+            <div className="image-preview-modal" onClick={(event) => event.stopPropagation()}>
+                <div className="image-preview-header">
+                    <strong>{title}</strong>
+                    <button type="button" className="image-preview-close" onClick={onClose} aria-label="Tutup preview gambar">
+                        <IconClose />
+                    </button>
+                </div>
+                <div className="image-preview-stage">
+                    <img src={photos[safeIndex]} alt={`Foto bukti ${safeIndex + 1}`} />
+                </div>
+                <div className="image-preview-footer">
+                    <button type="button" className="image-preview-nav" onClick={onPrev} disabled={safeIndex <= 0}>
+                        Sebelumnya
+                    </button>
+                    <span>{safeIndex + 1} / {photos.length}</span>
+                    <button type="button" className="image-preview-nav" onClick={onNext} disabled={safeIndex >= photos.length - 1}>
+                        Berikutnya
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+function StatCard({ label, value, emoji, color }) {
+    const numericValue = Number(value);
+    const isNumeric = Number.isFinite(numericValue);
+    const animated = useCounter(isNumeric ? numericValue : 0);
+    return (
+        <div className={`stat-card stat-${color}`}>
+            <span className="stat-emoji">{emoji}</span>
+            <h3 className="stat-num">{isNumeric ? animated : (value ?? '-')}</h3>
+            <p className="stat-label">{label}</p>
+        </div>
+    );
+}
+
+function LeaderboardRow({ user, rank }) {
+    const medals = { 1: '#1', 2: '#2', 3: '#3' };
+    const medalClass = { 1: 'gold', 2: 'silver', 3: 'bronze' };
+    return (
+        <div className={`lb-row ${medalClass[rank] || ''}`}>
+            <div className="lb-rank">{medals[rank] || `#${rank}`}</div>
+            <Avatar user={user} size={44} />
+            <div className="lb-info">
+                <strong>{user.name}</strong>
+                <small>{user.department || '-'}</small>
+            </div>
+            <div className="lb-points">+{user.total_points}</div>
+        </div>
+    );
+}
+
+/* â”€â”€ Bootstrap â”€â”€ */
+const rootElement = document.getElementById('app');
+try {
+    createRoot(rootElement).render(<App />);
+} catch (error) {
+    rootElement.innerHTML = `<pre style="color:#b91c1c;padding:20px;">${String(error)}</pre>`;
+}
+
+
+
+
+
+

@@ -71,6 +71,18 @@ class AdminController extends Controller
             ->get();
     }
 
+    public function verificationHistory(Request $request)
+    {
+        $perPage = 10;
+        $page = max(1, (int) $request->query('page', 1));
+
+        return Violation::with(['rule:id,name', 'reporter:id,name,department,photo', 'violator:id,name,department,photo'])
+            ->whereIn('status', ['verified', 'rejected'])
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
+            ->paginate($perPage, ['*'], 'page', $page);
+    }
+
     /* ══════════════════════════════════════════════
        HELPERS: filter date range by period params
     ══════════════════════════════════════════════ */

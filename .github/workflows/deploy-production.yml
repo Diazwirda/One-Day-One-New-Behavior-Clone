@@ -1,0 +1,220 @@
+name: Deploy to Production
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "DEPLOY" to confirm production deployment'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deployment
+  cancel-in-progress: false
+
+env:
+  PHP_VERSION: '8.2'
+  NODE_VERSION: '20.x'
+
+jobs:
+  # ============================================
+  # VERIFICATION GATE
+  # ============================================
+  verify:
+    name: Verify Deployment Request
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate Confirmation
+        run: |
+          if [ "${{ github.event.inputs.confirm }}" != "DEPLOY" ]; then
+            echo "❌ Deployment cancelled. You must type 'DEPLOY' to confirm."
+            exit 1
+          fi
+          echo "✅ Deployment confirmed"
+
+  # ============================================
+  # BUILD & DEPLOY
+  # ============================================
+  deploy:
+    name: Deploy to Production Server
+    needs: verify
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # BUILD PHASE
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: mbstring, xml, ctype, iconv, intl, pdo_pgsql, pdo_mysql, bcmath, gd, curl, zip
+          coverage: none
+
+      - name: Get Composer Cache Directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: ${{ runner.os }}-composer-
+
+      - name: Install Composer dependencies (Production)
+        run: composer install --no-dev --no-interaction --no-progress --prefer-dist --optimize-autoloader
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install NPM dependencies
+        run: npm ci
+
+      - name: Build Frontend Assets
+        run: npm run build
+        env:
+          NODE_ENV: production
+
+      # PACKAGE PHASE
+      - name: Create Deployment Package
+        run: |
+          echo "📦 Creating deployment package..."
+
+          tar -czf /tmp/deploy.tar.gz \
+            --exclude='.git' \
+            --exclude='.github' \
+            --exclude='node_modules' \
+            --exclude='tests' \
+            --exclude='.env' \
+            --exclude='.env.example' \
+            --exclude='storage/logs/*' \
+            --exclude='storage/framework/cache/*' \
+            --exclude='storage/framework/sessions/*' \
+            --exclude='storage/framework/views/*' \
+            --exclude='*.md' \
+            --exclude='phpunit.xml' \
+            .
+
+          mv /tmp/deploy.tar.gz ./deploy.tar.gz
+          ls -lh deploy.tar.gz
+
+      # DEPLOY PHASE
+      - name: Setup SSH Key
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H ${{ secrets.PRODUCTION_SSH_HOST }} >> ~/.ssh/known_hosts
+
+      - name: Upload Package to Server
+        run: |
+          echo "📤 Uploading deployment package..."
+          scp -i ~/.ssh/deploy_key -P ${{ secrets.PRODUCTION_SSH_PORT || 22 }} \
+            deploy.tar.gz \
+            ${{ secrets.PRODUCTION_SSH_USERNAME }}@${{ secrets.PRODUCTION_SSH_HOST }}:/tmp/odob-deploy.tar.gz
+
+      - name: Deploy on Server
+        run: |
+          ssh -i ~/.ssh/deploy_key -p ${{ secrets.PRODUCTION_SSH_PORT || 22 }} \
+            ${{ secrets.PRODUCTION_SSH_USERNAME }}@${{ secrets.PRODUCTION_SSH_HOST }} << 'ENDSSH'
+            set -e
+
+            DEPLOY_PATH="${{ secrets.PRODUCTION_DEPLOY_PATH }}"
+            BACKUP_DIR="$HOME/backups"
+            TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+
+            echo "🚀 Starting deployment to $DEPLOY_PATH"
+
+            # Create backup directory
+            mkdir -p "$BACKUP_DIR"
+
+            # Create backup
+            if [ -d "$DEPLOY_PATH/vendor" ]; then
+              echo "📦 Creating backup..."
+              tar -czf "$BACKUP_DIR/backup_$TIMESTAMP.tar.gz" \
+                -C "$DEPLOY_PATH" \
+                vendor public/build \
+                2>/dev/null || true
+
+              # Keep only last 5 backups
+              cd "$BACKUP_DIR" && ls -t *.tar.gz 2>/dev/null | tail -n +6 | xargs -r rm -f 2>/dev/null || true
+            fi
+
+            # Extract new deployment
+            echo "📥 Extracting new deployment..."
+            cd "$DEPLOY_PATH"
+            tar -xzf /tmp/odob-deploy.tar.gz --overwrite
+            rm /tmp/odob-deploy.tar.gz
+
+            # Set permissions
+            echo "🔐 Setting permissions..."
+            chmod -R 775 storage bootstrap/cache 2>/dev/null || true
+
+            # Clear all caches first
+            echo "🧹 Clearing all caches..."
+            rm -f bootstrap/cache/config.php 2>/dev/null || true
+            rm -f bootstrap/cache/routes-v7.php 2>/dev/null || true
+            php artisan optimize:clear
+
+            # Re-cache for production performance
+            echo "⚡ Running Laravel optimizations..."
+            php artisan config:cache
+            php artisan route:cache
+            php artisan view:cache
+            php artisan event:cache
+
+            # Run migrations
+            echo "🗄️ Running migrations..."
+            php artisan migrate --force
+
+            # Clear application cache
+            echo "🧹 Clearing application cache..."
+            php artisan cache:clear
+
+            echo "✅ Deployment completed!"
+          ENDSSH
+
+      - name: Health Check
+        continue-on-error: true
+        run: |
+          echo "🏥 Running health check..."
+          sleep 5
+          PROD_URL="${{ secrets.PRODUCTION_URL }}"
+          if [ -n "$PROD_URL" ]; then
+            HTTP_CODE=$(curl -sk -o /dev/null -w "%{http_code}" "$PROD_URL" --max-time 10 || echo "000")
+            if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "302" ]; then
+              echo "✅ Health check passed! HTTP $HTTP_CODE"
+            else
+              echo "⚠️ Health check returned HTTP $HTTP_CODE (DNS/SSL may not be ready yet)"
+            fi
+          else
+            echo "⚠️ PRODUCTION_URL secret not set, skipping health check"
+          fi
+
+      - name: Cleanup SSH Key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
+
+      - name: Deployment Summary
+        if: success()
+        run: |
+          echo "## 🎉 Production Deployment Successful!" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Item | Value |" >> $GITHUB_STEP_SUMMARY
+          echo "|------|-------|" >> $GITHUB_STEP_SUMMARY
+          echo "| **Environment** | 🔴 Production |" >> $GITHUB_STEP_SUMMARY
+          echo "| **URL** | ${{ secrets.PRODUCTION_URL }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Commit** | ${{ github.sha }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Branch** | ${{ github.ref_name }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Deployed by** | ${{ github.actor }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Time** | $(date -u) |" >> $GITHUB_STEP_SUMMARY

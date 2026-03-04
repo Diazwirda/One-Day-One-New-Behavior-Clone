@@ -595,6 +595,11 @@ body {
     .filter-row {
         grid-template-columns: 1fr;
     }
+
+    .leaderboard-time-row.weekly,
+    .leaderboard-time-row.single {
+        grid-template-columns: 1fr;
+    }
 }
 
 @media (max-width: 400px) {
@@ -1069,6 +1074,20 @@ body {
     padding: 14px 20px 0;
 }
 
+.leaderboard-time-row {
+    display: grid;
+    gap: 10px;
+    padding: 10px 20px 0;
+}
+
+.leaderboard-time-row.weekly {
+    grid-template-columns: repeat(3, 1fr);
+}
+
+.leaderboard-time-row.single {
+    grid-template-columns: minmax(0, 360px);
+}
+
 /* ══════════════════════════════════════════════
    RULES CARD
 ══════════════════════════════════════════════ */
@@ -1172,7 +1191,8 @@ select {
 
 .field-group,
 .filter-row>*,
-.report-filter-row>* {
+.report-filter-row>*,
+.leaderboard-time-row>* {
     min-width: 0;
 }
 
@@ -1710,6 +1730,51 @@ button {
     font-size: 13px;
     color: var(--body);
     line-height: 1.5;
+}
+
+.history-pagination {
+    padding: 2px 20px 16px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    align-items: center;
+}
+
+.history-page-btn {
+    min-width: 36px;
+    height: 36px;
+    padding: 0 10px;
+    border-radius: 10px;
+    border: 1.5px solid var(--line);
+    background: #fff;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1;
+    transition: transform 0.15s, border-color 0.15s, background 0.15s, color 0.15s, opacity 0.15s;
+}
+
+.history-page-btn:not(:disabled):hover {
+    border-color: var(--primary);
+    color: var(--primary);
+    transform: translateY(-1px);
+}
+
+.history-page-btn.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+}
+
+.history-page-btn.active:hover {
+    color: #fff;
+}
+
+.history-page-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    transform: none;
 }
 
 .report-actions {
@@ -2337,8 +2402,14 @@ button {
     }
 
     .filter-row,
-    .report-filter-row {
+    .report-filter-row,
+    .leaderboard-time-row {
         gap: 10px;
+    }
+
+    .leaderboard-time-row.weekly,
+    .leaderboard-time-row.single {
+        grid-template-columns: 1fr;
     }
 
     select,

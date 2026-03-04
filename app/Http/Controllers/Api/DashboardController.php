@@ -16,7 +16,7 @@ class DashboardController extends Controller
         $period = $request->query('period', 'all-time');
         $department = $request->query('department', 'all');
         $limit = (int) $request->query('limit', 0);
-        [$start, $end] = $this->periodRange($period);
+        [$start, $end] = $this->periodRange($request);
 
         $query = DB::table('users')
             ->where('users.role', '!=', 'admin')
@@ -81,15 +81,93 @@ class DashboardController extends Controller
         ]);
     }
 
-    private function periodRange(string $period): array
+    private function periodRange(Request $request): array
     {
+        $period = $request->query('period', 'all-time');
         $now = Carbon::now();
 
-        return match ($period) {
-            'daily' => [$now->copy()->startOfDay(), $now->copy()->endOfDay()],
-            'weekly' => [$now->copy()->startOfWeek(), $now->copy()->endOfWeek()],
-            'monthly' => [$now->copy()->startOfMonth(), $now->copy()->endOfMonth()],
-            default => [null, null],
-        };
+        if ($period === 'daily') {
+            $date = $this->safeCreateDate($request->query('date'), $now->copy()->startOfDay());
+            return [$date->copy()->startOfDay(), $date->copy()->endOfDay()];
+        }
+
+        if ($period === 'weekly') {
+            $year = $this->normalizeYear((int) $request->query('year', $now->year), $now->year);
+            $month = $this->normalizeMonth((int) $request->query('month', $now->month), $now->month);
+            $monthStart = Carbon::create($year, $month, 1)->startOfDay();
+            $daysInMonth = $monthStart->daysInMonth;
+            $maxWeek = (int) ceil($daysInMonth / 7);
+            $requestedWeek = (int) $request->query('week', 1);
+            $week = max(1, min($requestedWeek, $maxWeek));
+
+            $startDay = (($week - 1) * 7) + 1;
+            $endDay = min($startDay + 6, $daysInMonth);
+
+            $start = Carbon::create($year, $month, $startDay)->startOfDay();
+            $end = Carbon::create($year, $month, $endDay)->endOfDay();
+            return [$start, $end];
+        }
+
+        if ($period === 'monthly') {
+            [$month, $year] = $this->monthYearFromQuery($request, $now);
+            $monthStart = Carbon::create($year, $month, 1);
+            return [$monthStart->copy()->startOfMonth(), $monthStart->copy()->endOfMonth()];
+        }
+
+        if ($period === 'yearly') {
+            $year = $this->normalizeYear((int) $request->query('year', $now->year), $now->year);
+            $yearStart = Carbon::create($year, 1, 1);
+            return [$yearStart->copy()->startOfYear(), $yearStart->copy()->endOfYear()];
+        }
+
+        return [null, null];
+    }
+
+    private function safeCreateDate(?string $input, Carbon $fallback): Carbon
+    {
+        if (!$input) {
+            return $fallback;
+        }
+
+        try {
+            return Carbon::createFromFormat('Y-m-d', $input)->startOfDay();
+        } catch (\Throwable) {
+            return $fallback;
+        }
+    }
+
+    private function monthYearFromQuery(Request $request, Carbon $now): array
+    {
+        $monthParam = (string) $request->query('month', '');
+        if (preg_match('/^\d{4}-\d{2}$/', $monthParam) === 1) {
+            [$yearText, $monthText] = explode('-', $monthParam);
+            return [
+                $this->normalizeMonth((int) $monthText, $now->month),
+                $this->normalizeYear((int) $yearText, $now->year),
+            ];
+        }
+
+        return [
+            $this->normalizeMonth((int) $request->query('month', $now->month), $now->month),
+            $this->normalizeYear((int) $request->query('year', $now->year), $now->year),
+        ];
+    }
+
+    private function normalizeMonth(int $value, int $fallback): int
+    {
+        if ($value < 1 || $value > 12) {
+            return $fallback;
+        }
+
+        return $value;
+    }
+
+    private function normalizeYear(int $value, int $fallback): int
+    {
+        if ($value < 2000 || $value > 2100) {
+            return $fallback;
+        }
+
+        return $value;
     }
 }

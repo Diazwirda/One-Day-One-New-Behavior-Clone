@@ -8,9 +8,24 @@ const DEPARTMENTS = ['all', 'HR', 'Marketing', 'Teknologi dan Produk', 'FAT'];
 const PERIODS = [
     { id: 'daily', label: 'Harian' },
     { id: 'weekly', label: 'Mingguan' },
-    { id: 'monthly', label: 'Bulanan' },
+    { id: 'yearly', label: 'Tahunan' },
     { id: 'all-time', label: 'All-time' },
 ];
+const MONTH_OPTIONS = [
+    { value: '1', label: 'Januari' },
+    { value: '2', label: 'Februari' },
+    { value: '3', label: 'Maret' },
+    { value: '4', label: 'April' },
+    { value: '5', label: 'Mei' },
+    { value: '6', label: 'Juni' },
+    { value: '7', label: 'Juli' },
+    { value: '8', label: 'Agustus' },
+    { value: '9', label: 'September' },
+    { value: '10', label: 'Oktober' },
+    { value: '11', label: 'November' },
+    { value: '12', label: 'Desember' },
+];
+const HISTORY_PAGE_SIZE = 5;
 
 const STATUS_CLASS = {
     pending: 'badge pending',
@@ -1129,11 +1144,63 @@ function LeaderboardPage({ api }) {
     const [period, setPeriod] = useState('all-time');
     const [department, setDepartment] = useState('all');
     const [rows, setRows] = useState([]);
+    const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+    const [selectedMonth, setSelectedMonth] = useState(() => String(new Date().getMonth() + 1));
+    const [selectedYear, setSelectedYear] = useState(() => String(new Date().getFullYear()));
+    const [selectedWeek, setSelectedWeek] = useState(() => String(Math.min(5, Math.ceil(new Date().getDate() / 7))));
+
+    const yearOptions = useMemo(() => {
+        const currentYear = new Date().getFullYear();
+        const startYear = currentYear - 5;
+        const endYear = currentYear + 1;
+        return Array.from({ length: (endYear - startYear) + 1 }, (_, index) => String(startYear + index));
+    }, []);
+
+    const weekOptions = useMemo(() => {
+        const yearNum = Number(selectedYear);
+        const monthNum = Number(selectedMonth);
+        const safeYear = Number.isFinite(yearNum) ? yearNum : new Date().getFullYear();
+        const safeMonth = Number.isFinite(monthNum) && monthNum >= 1 && monthNum <= 12 ? monthNum : (new Date().getMonth() + 1);
+        const daysInMonth = new Date(safeYear, safeMonth, 0).getDate();
+        const maxWeek = Math.ceil(daysInMonth / 7);
+
+        return Array.from({ length: maxWeek }, (_, index) => {
+            const week = index + 1;
+            const start = (week - 1) * 7 + 1;
+            const end = Math.min(start + 6, daysInMonth);
+            return { value: String(week), label: `Minggu ${week} (${start}-${end})` };
+        });
+    }, [selectedMonth, selectedYear]);
 
     useEffect(() => {
-        const query = `/dashboard/leaderboard?period=${period}&department=${encodeURIComponent(department)}`;
+        if (period !== 'weekly') return;
+        if (weekOptions.some((opt) => opt.value === selectedWeek)) return;
+        setSelectedWeek(weekOptions[weekOptions.length - 1]?.value || '1');
+    }, [period, selectedWeek, weekOptions]);
+
+    useEffect(() => {
+        const params = new URLSearchParams({
+            period,
+            department,
+        });
+
+        if (period === 'daily' && selectedDate) {
+            params.set('date', selectedDate);
+        }
+
+        if (period === 'weekly') {
+            params.set('week', selectedWeek);
+            params.set('month', selectedMonth);
+            params.set('year', selectedYear);
+        }
+
+        if (period === 'yearly') {
+            params.set('year', selectedYear);
+        }
+
+        const query = `/dashboard/leaderboard?${params.toString()}`;
         api.get(query).then((res) => setRows(res.data));
-    }, [period, department]);
+    }, [period, department, selectedDate, selectedWeek, selectedMonth, selectedYear]);
 
     return (
         <div className="page-grid">
@@ -1154,6 +1221,39 @@ function LeaderboardPage({ api }) {
                         ))}
                     </select>
                 </div>
+                {period === 'daily' && (
+                    <div className="leaderboard-time-row single">
+                        <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} />
+                    </div>
+                )}
+                {period === 'weekly' && (
+                    <div className="leaderboard-time-row weekly">
+                        <select value={selectedWeek} onChange={(e) => setSelectedWeek(e.target.value)}>
+                            {weekOptions.map((opt) => (
+                                <option key={opt.value} value={opt.value}>{opt.label}</option>
+                            ))}
+                        </select>
+                        <select value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)}>
+                            {MONTH_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>{opt.label}</option>
+                            ))}
+                        </select>
+                        <select value={selectedYear} onChange={(e) => setSelectedYear(e.target.value)}>
+                            {yearOptions.map((year) => (
+                                <option key={year} value={year}>{year}</option>
+                            ))}
+                        </select>
+                    </div>
+                )}
+                {period === 'yearly' && (
+                    <div className="leaderboard-time-row single">
+                        <select value={selectedYear} onChange={(e) => setSelectedYear(e.target.value)}>
+                            {yearOptions.map((year) => (
+                                <option key={year} value={year}>{year}</option>
+                            ))}
+                        </select>
+                    </div>
+                )}
                 <div className="leaderboard-list">
                     {rows.length === 0 && [1, 2, 3].map((n) => <div key={n} className="skeleton h64" />)}
                     {rows.map((row, i) => (
@@ -1189,6 +1289,7 @@ function ProfilePage({ api, onUserUpdate, onToast }) {
     const [showCurrentPw, setShowCurrentPw] = useState(false);
     const [showNewPw, setShowNewPw] = useState(false);
     const [showConfirmPw, setShowConfirmPw] = useState(false);
+    const [historyPage, setHistoryPage] = useState(1);
 
     const load = () => {
         api.get('/profile').then((res) => {
@@ -1203,6 +1304,11 @@ function ProfilePage({ api, onUserUpdate, onToast }) {
     };
 
     useEffect(load, []);
+    useEffect(() => {
+        const totalHistory = data?.history?.length || 0;
+        const totalPages = Math.max(1, Math.ceil(totalHistory / HISTORY_PAGE_SIZE));
+        setHistoryPage((prev) => Math.min(prev, totalPages));
+    }, [data?.history?.length]);
 
     const saveProfile = async (event) => {
         event.preventDefault();
@@ -1275,6 +1381,11 @@ function ProfilePage({ api, onUserUpdate, onToast }) {
 
     const profilePhotoUrl = photoPreview || storageUrl(data.profile.photo);
     const isProfileAdmin = data.profile?.role === 'admin';
+    const historyItems = Array.isArray(data.history) ? data.history : [];
+    const historyTotalPages = Math.max(1, Math.ceil(historyItems.length / HISTORY_PAGE_SIZE));
+    const currentHistoryPage = Math.min(historyPage, historyTotalPages);
+    const historyStart = (currentHistoryPage - 1) * HISTORY_PAGE_SIZE;
+    const pagedHistory = historyItems.slice(historyStart, historyStart + HISTORY_PAGE_SIZE);
 
     return (
         <div className="page-grid profile-grid">
@@ -1334,7 +1445,7 @@ function ProfilePage({ api, onUserUpdate, onToast }) {
                         <h3 className="card-title">📋 Riwayat Spotting</h3>
                     </div>
                     <div className="history-list">
-                        {data.history.map((record) => (
+                        {pagedHistory.map((record) => (
                             <div key={record.id} className="history-item">
                                 <div className="history-top">
                                     <strong className="history-rule">{record.rule?.name}</strong>
@@ -1361,13 +1472,48 @@ function ProfilePage({ api, onUserUpdate, onToast }) {
                                 )}
                             </div>
                         ))}
-                        {data.history.length === 0 && (
+                        {historyItems.length === 0 && (
                             <div className="empty-state">
                                 <span>🗂️</span>
                                 <p>Belum ada riwayat spotting</p>
                             </div>
                         )}
                     </div>
+                    {historyItems.length > HISTORY_PAGE_SIZE && (
+                        <div className="history-pagination">
+                            <button
+                                type="button"
+                                className="history-page-btn"
+                                onClick={() => setHistoryPage((prev) => Math.max(prev - 1, 1))}
+                                disabled={currentHistoryPage === 1}
+                                aria-label="Halaman sebelumnya"
+                            >
+                                {'<'}
+                            </button>
+                            {Array.from({ length: historyTotalPages }, (_, index) => {
+                                const page = index + 1;
+                                return (
+                                    <button
+                                        type="button"
+                                        key={page}
+                                        className={`history-page-btn ${page === currentHistoryPage ? 'active' : ''}`}
+                                        onClick={() => setHistoryPage(page)}
+                                    >
+                                        {page}
+                                    </button>
+                                );
+                            })}
+                            <button
+                                type="button"
+                                className="history-page-btn"
+                                onClick={() => setHistoryPage((prev) => Math.min(prev + 1, historyTotalPages))}
+                                disabled={currentHistoryPage === historyTotalPages}
+                                aria-label="Halaman berikutnya"
+                            >
+                                {'>'}
+                            </button>
+                        </div>
+                    )}
                 </div>
             )}
 
@@ -1820,6 +1966,8 @@ function StatCard({ label, value, emoji, color }) {
 function LeaderboardRow({ user, rank }) {
     const medals = { 1: '#1', 2: '#2', 3: '#3' };
     const medalClass = { 1: 'gold', 2: 'silver', 3: 'bronze' };
+    const points = Number(user.total_points || 0);
+    const pointsLabel = points > 0 ? `+${points}` : `${points}`;
     return (
         <div className={`lb-row ${medalClass[rank] || ''}`}>
             <div className="lb-rank">{medals[rank] || `#${rank}`}</div>
@@ -1828,7 +1976,7 @@ function LeaderboardRow({ user, rank }) {
                 <strong>{user.name}</strong>
                 <small>{user.department || '-'}</small>
             </div>
-            <div className="lb-points">+{user.total_points}</div>
+            <div className="lb-points">{pointsLabel}</div>
         </div>
     );
 }

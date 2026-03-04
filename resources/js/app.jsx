@@ -111,6 +111,14 @@ const IconAdmin = () => (
         <path d="M9 12l2 2 4-4" />
     </svg>
 );
+const IconHistory = () => (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 4h18v16H3z" />
+        <path d="M8 8h8" />
+        <path d="M8 12h8" />
+        <path d="M8 16h5" />
+    </svg>
+);
 
 function storageUrl(path) {
     if (!path) return null;
@@ -254,7 +262,12 @@ function App() {
         { id: 'dashboard', label: 'Beranda', icon: <IconHome /> },
         { id: 'leaderboard', label: 'Leaderboard', icon: <IconTrophy /> },
         { id: 'profile', label: 'Profil', icon: <IconUser /> },
-        ...(user.role === 'admin' ? [{ id: 'admin', label: 'Admin', icon: <IconAdmin /> }] : []),
+        ...(user.role === 'admin'
+            ? [
+                { id: 'admin', label: 'Admin', icon: <IconAdmin /> },
+                { id: 'verification-history', label: 'Riwayat Verifikasi', icon: <IconHistory /> },
+            ]
+            : []),
     ];
     const isAdmin = user.role === 'admin';
 
@@ -339,6 +352,7 @@ function App() {
                     {tab === 'leaderboard' && <LeaderboardPage api={api} />}
                     {tab === 'profile' && <ProfilePage api={api} onToast={showToast} onUserUpdate={setUser} />}
                     {tab === 'admin' && user.role === 'admin' && <AdminPage api={api} onToast={showToast} />}
+                    {tab === 'verification-history' && user.role === 'admin' && <VerificationHistoryPage api={api} />}
                 </div>
             </main>
 
@@ -1899,6 +1913,152 @@ function AdminPage({ api, onToast }) {
                     )}
                 </div>
             </div>
+        </div>
+    );
+}
+
+function VerificationHistoryPage({ api }) {
+    const [rows, setRows] = useState([]);
+    const [page, setPage] = useState(1);
+    const [lastPage, setLastPage] = useState(1);
+    const [total, setTotal] = useState(0);
+    const [loading, setLoading] = useState(true);
+    const [photoViewer, setPhotoViewer] = useState({ open: false, photos: [], index: 0, title: '' });
+
+    useEffect(() => {
+        let active = true;
+        setLoading(true);
+
+        api.get(`/admin/reports/history?page=${page}`)
+            .then((res) => {
+                if (!active) return;
+
+                const payload = res.data || {};
+                const items = Array.isArray(payload.data) ? payload.data : [];
+                const maxPage = Math.max(1, Number(payload.last_page || 1));
+
+                setRows(items);
+                setLastPage(maxPage);
+                setTotal(Number(payload.total || items.length));
+
+                if (page > maxPage) {
+                    setPage(maxPage);
+                }
+            })
+            .finally(() => {
+                if (active) setLoading(false);
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [api, page]);
+
+    const openPhotoViewer = (photos, startIndex = 0, title = 'Foto Bukti Laporan') => {
+        const items = (photos || [])
+            .map((photo) => storageUrl(photo?.path || photo))
+            .filter(Boolean);
+        if (!items.length) return;
+        setPhotoViewer({
+            open: true,
+            photos: items,
+            index: Math.max(0, Math.min(startIndex, items.length - 1)),
+            title,
+        });
+    };
+
+    const closePhotoViewer = () => setPhotoViewer((prev) => ({ ...prev, open: false }));
+    const prevPhoto = () => setPhotoViewer((prev) => ({ ...prev, index: Math.max(prev.index - 1, 0) }));
+    const nextPhoto = () => setPhotoViewer((prev) => ({ ...prev, index: Math.min(prev.index + 1, prev.photos.length - 1) }));
+
+    return (
+        <div className="page-grid">
+            <div className="card">
+                <div className="card-header">
+                    <h3 className="card-title">🗂️ Riwayat Verifikasi</h3>
+                    <span className="tag">Total {total}</span>
+                </div>
+                <div className="history-list">
+                    {loading && [1, 2, 3].map((n) => <div key={n} className="skeleton h64" />)}
+                    {!loading && rows.map((report) => (
+                        <div key={report.id} className="history-item">
+                            <div className="history-top">
+                                <strong className="history-rule">{report.rule?.name}</strong>
+                                <span className={STATUS_CLASS[report.status]}>{report.status.toUpperCase()}</span>
+                            </div>
+                            <small className="history-meta">
+                                {report.reporter?.name || '-'} {'->'} {report.violator?.name || '-'} | Diproses {new Date(report.updated_at).toLocaleString('id-ID')}
+                            </small>
+                            {report.description && <p className="history-desc">{report.description}</p>}
+                            {report.photos && report.photos.length > 0 && (
+                                <div className="report-photos">
+                                    {report.photos.map((p, i) => (
+                                        <button
+                                            type="button"
+                                            key={i}
+                                            className="report-thumb-btn"
+                                            onClick={() => openPhotoViewer(report.photos, i, `Bukti ${report.rule?.name || 'Laporan'}`)}
+                                            title={`Lihat foto ${i + 1}`}
+                                        >
+                                            <img src={storageUrl(p.path || p)} alt={`Bukti ${i + 1}`} className="report-thumb" />
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    ))}
+                    {!loading && rows.length === 0 && (
+                        <div className="empty-state">
+                            <span>📁</span>
+                            <p>Belum ada riwayat verifikasi</p>
+                        </div>
+                    )}
+                </div>
+                {!loading && lastPage > 1 && (
+                    <div className="history-pagination">
+                        <button
+                            type="button"
+                            className="history-page-btn"
+                            onClick={() => setPage((prev) => Math.max(prev - 1, 1))}
+                            disabled={page === 1}
+                            aria-label="Halaman sebelumnya"
+                        >
+                            {'<'}
+                        </button>
+                        {Array.from({ length: lastPage }, (_, index) => {
+                            const pageNo = index + 1;
+                            return (
+                                <button
+                                    type="button"
+                                    key={pageNo}
+                                    className={`history-page-btn ${pageNo === page ? 'active' : ''}`}
+                                    onClick={() => setPage(pageNo)}
+                                >
+                                    {pageNo}
+                                </button>
+                            );
+                        })}
+                        <button
+                            type="button"
+                            className="history-page-btn"
+                            onClick={() => setPage((prev) => Math.min(prev + 1, lastPage))}
+                            disabled={page === lastPage}
+                            aria-label="Halaman berikutnya"
+                        >
+                            {'>'}
+                        </button>
+                    </div>
+                )}
+            </div>
+            <ImagePreviewModal
+                open={photoViewer.open}
+                photos={photoViewer.photos}
+                index={photoViewer.index}
+                title={photoViewer.title}
+                onClose={closePhotoViewer}
+                onPrev={prevPhoto}
+                onNext={nextPhoto}
+            />
         </div>
     );
 }

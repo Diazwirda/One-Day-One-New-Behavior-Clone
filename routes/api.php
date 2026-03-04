@@ -33,6 +33,7 @@ Route::middleware('jwt.auth')->group(function () {
         Route::get('/users', [AdminController::class, 'users']);
         Route::put('/users/{user}', [AdminController::class, 'updateUser']);
         Route::get('/reports/pending', [AdminController::class, 'pendingReports']);
+        Route::get('/reports/history', [AdminController::class, 'verificationHistory']);
         Route::patch('/violations/{violation}/status', [ViolationController::class, 'updateStatus']);
 
         Route::post('/rules', [RuleController::class, 'store']);

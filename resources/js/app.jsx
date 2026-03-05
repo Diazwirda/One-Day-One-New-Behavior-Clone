@@ -120,10 +120,42 @@ const IconHistory = () => (
     </svg>
 );
 
+function normalizeStoragePath(path) {
+    if (!path) return '';
+
+    let normalized = String(path).trim().replace(/\\/g, '/');
+    normalized = normalized.replace(/^\/+/, '');
+    normalized = normalized.replace(/^(?:public|storage)\//i, '');
+
+    return normalized;
+}
+
+function encodePathSegments(path) {
+    return path
+        .split('/')
+        .filter(Boolean)
+        .map((segment) => encodeURIComponent(segment))
+        .join('/');
+}
+
 function storageUrl(path) {
     if (!path) return null;
-    if (path.startsWith('http')) return path;
-    return `/storage/${path}`;
+
+    if (/^https?:\/\//i.test(path)) {
+        return path;
+    }
+
+    const normalized = normalizeStoragePath(path);
+    if (!normalized) return null;
+
+    const encoded = encodePathSegments(normalized);
+    if (!encoded) return null;
+
+    if (/^media\//i.test(encoded)) {
+        return `/${encoded}`;
+    }
+
+    return `/media/${encoded}`;
 }
 
 function initials(name = '') {

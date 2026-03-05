@@ -130,14 +130,6 @@ function normalizeStoragePath(path) {
     return normalized;
 }
 
-function encodePathSegments(path) {
-    return path
-        .split('/')
-        .filter(Boolean)
-        .map((segment) => encodeURIComponent(segment))
-        .join('/');
-}
-
 function storageUrl(path) {
     if (!path) return null;
 
@@ -148,14 +140,7 @@ function storageUrl(path) {
     const normalized = normalizeStoragePath(path);
     if (!normalized) return null;
 
-    const encoded = encodePathSegments(normalized);
-    if (!encoded) return null;
-
-    if (/^media\//i.test(encoded)) {
-        return `/${encoded}`;
-    }
-
-    return `/media/${encoded}`;
+    return `/api/media?path=${encodeURIComponent(normalized)}`;
 }
 
 function initials(name = '') {
@@ -2180,8 +2165,6 @@ try {
 } catch (error) {
     rootElement.innerHTML = `<pre style="color:#b91c1c;padding:20px;">${String(error)}</pre>`;
 }
-
-
 
 
 

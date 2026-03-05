@@ -6,7 +6,25 @@ use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\RuleController;
 use App\Http\Controllers\Api\ViolationController;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
+
+Route::get('/media', function (Request $request) {
+    $path = (string) $request->query('path', '');
+    $normalized = str_replace('\\', '/', ltrim($path, '/'));
+    $normalized = preg_replace('#^(?:public|storage)/#i', '', $normalized) ?? '';
+
+    if ($normalized === '' || str_contains($normalized, '..')) {
+        abort(404);
+    }
+
+    if (!Storage::disk('public')->exists($normalized)) {
+        abort(404);
+    }
+
+    return Storage::disk('public')->response($normalized);
+});
 
 Route::post('/auth/register', [AuthController::class, 'register']);
 Route::post('/auth/login', [AuthController::class, 'login']);

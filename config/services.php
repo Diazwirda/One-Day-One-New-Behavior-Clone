@@ -35,4 +35,12 @@ return [
         ],
     ],
 
+    'slimrich' => [
+        'enabled' => env('SLIMRICH_AUTH_ENABLED', false),
+        'base_url' => env('SLIMRICH_BASE_URL', ''),
+        'app_key' => env('SLIMRICH_APP_KEY', ''),
+        'app_secret' => env('SLIMRICH_APP_SECRET', ''),
+        'timeout' => env('SLIMRICH_TIMEOUT', 12),
+    ],
+
 ];

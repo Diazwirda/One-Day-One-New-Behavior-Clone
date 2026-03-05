@@ -411,24 +411,18 @@ function App() {
     AUTH SCREEN
 ———————————————————————————————————————————————————————————— */
 function AuthScreen({ onAuth }) {
-    const [mode, setMode] = useState('login');
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
-    const [form, setForm] = useState({ name: '', email: '', password: '', department: '' });
+    const [form, setForm] = useState({ email: '', password: '' });
 
     const submit = async (event) => {
         event.preventDefault();
         setError('');
         setLoading(true);
         try {
-            const endpoint = mode === 'login' ? '/api/auth/login' : '/api/auth/register';
-            const payload =
-                mode === 'login'
-                    ? { email: form.email, password: form.password }
-                    : { name: form.name, email: form.email, password: form.password, department: form.department || null };
-
-            const { data } = await axios.post(endpoint, payload);
+            const payload = { email: form.email, password: form.password };
+            const { data } = await axios.post('/api/auth/login', payload);
             onAuth(data);
         } catch (err) {
             setError(err.response?.data?.message || 'Gagal autentikasi');
@@ -443,30 +437,7 @@ function AuthScreen({ onAuth }) {
             <div className="auth-bg-circle auth-bg-2" />
             <form className="auth-card" onSubmit={submit}>
                 <h2 className="auth-title">One Day One New Behavior</h2>
-                <p className="auth-sub">{mode === 'login' ? 'Masuk ke akunmu' : 'Buat akun baru'}</p>
-
-                {mode === 'register' && (
-                    <>
-                        <div className="field-group">
-                            <label>Nama Lengkap</label>
-                            <input
-                                required
-                                placeholder="Masukkan nama lengkap"
-                                value={form.name}
-                                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                            />
-                        </div>
-                        <div className="field-group">
-                            <label>Departemen</label>
-                            <select value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })}>
-                                <option value="">Pilih departemen</option>
-                                {DEPARTMENTS.filter((dep) => dep !== 'all').map((dep) => (
-                                    <option key={dep} value={dep}>{dep}</option>
-                                ))}
-                            </select>
-                        </div>
-                    </>
-                )}
+                <p className="auth-sub">Masuk ke akunmu</p>
                 <div className="field-group">
                     <label>Email</label>
                     <input
@@ -501,14 +472,7 @@ function AuthScreen({ onAuth }) {
                 {error && <p className="error-msg">{error}</p>}
 
                 <button type="submit" className="primary-btn" disabled={loading}>
-                    {loading ? <span className="btn-spinner" /> : (mode === 'login' ? 'Masuk' : 'Buat Akun')}
-                </button>
-                <button
-                    type="button"
-                    className="link-btn"
-                    onClick={() => setMode(mode === 'login' ? 'register' : 'login')}
-                >
-                    {mode === 'login' ? 'Belum punya akun? Daftar sekarang ->' : 'Sudah punya akun? Masuk ->'}
+                    {loading ? <span className="btn-spinner" /> : 'Masuk'}
                 </button>
             </form>
         </div>
@@ -2165,7 +2129,6 @@ try {
 } catch (error) {
     rootElement.innerHTML = `<pre style="color:#b91c1c;padding:20px;">${String(error)}</pre>`;
 }
-
 
 
 

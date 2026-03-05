@@ -6,35 +6,21 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\JwtService;
 use Illuminate\Http\Request;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 class AuthController extends Controller
 {
     public function register(Request $request)
     {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:120'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:6'],
-            'age' => ['nullable', 'integer', 'between:17,90'],
-            'department' => ['nullable', 'string', 'max:120'],
-            'position' => ['nullable', 'string', 'max:120'],
-            'role' => ['nullable', Rule::in(['reporter', 'admin'])],
-        ]);
-
-        $user = User::create([
-            ...$validated,
-            'role' => $validated['role'] ?? 'reporter',
-            'password' => Hash::make($validated['password']),
-        ]);
-
-        $token = $this->tokenFor($user);
-
         return response()->json([
-            'token' => $token,
-            'user' => $user,
-        ], 201);
+            'message' => 'Registrasi akun dinonaktifkan. Silakan gunakan akun Humanplus (slimrich.id).',
+        ], 403);
     }
 
     public function login(Request $request)
@@ -44,8 +30,37 @@ class AuthController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        $user = User::where('email', $validated['email'])->first();
-        if (!$user || !Hash::check($validated['password'], $user->password)) {
+        if ($this->useSlimrichAuth()) {
+            return $this->loginViaSlimrich($validated['email'], $validated['password']);
+        }
+
+        return $this->loginLocal($validated['email'], $validated['password']);
+    }
+
+    public function me(Request $request)
+    {
+        return response()->json($request->user());
+    }
+
+    public function refresh(Request $request)
+    {
+        $user = $request->user();
+
+        return response()->json([
+            'token' => $this->tokenFor($user),
+            'user' => $user,
+        ]);
+    }
+
+    public function logout(Request $request)
+    {
+        return response()->json(['message' => 'Logout berhasil']);
+    }
+
+    private function loginLocal(string $email, string $password)
+    {
+        $user = User::where('email', $email)->first();
+        if (!$user || !Hash::check($password, $user->password)) {
             return response()->json(['message' => 'Email atau password salah'], 422);
         }
 
@@ -55,9 +70,235 @@ class AuthController extends Controller
         ]);
     }
 
-    public function me(Request $request)
+    private function loginViaSlimrich(string $email, string $password)
     {
-        return response()->json($request->user());
+        $baseUrl = rtrim((string) config('services.slimrich.base_url'), '/');
+
+        try {
+            $loginResponse = $this->slimrichClient()->post("{$baseUrl}/api/auth/login", [
+                'email' => $email,
+                'password' => $password,
+            ]);
+        } catch (ConnectionException) {
+            return response()->json(['message' => 'Server autentikasi tidak dapat dihubungi'], 502);
+        }
+
+        if (!$this->isSuccessfulSlimrichResponse($loginResponse)) {
+            return response()->json([
+                'message' => $this->errorMessage($loginResponse->json(), 'Email atau password salah'),
+            ], $this->safeStatus($loginResponse));
+        }
+
+        $loginPayload = $loginResponse->json();
+        $remoteToken = $this->extractToken($loginPayload);
+        if (!$remoteToken) {
+            return response()->json(['message' => 'Token dari server autentikasi tidak valid'], 502);
+        }
+
+        try {
+            $meResponse = $this->slimrichClient()
+                ->withToken($remoteToken)
+                ->get("{$baseUrl}/api/auth/me");
+        } catch (ConnectionException) {
+            return response()->json(['message' => 'Gagal mengambil profil akun dari server autentikasi'], 502);
+        }
+
+        if (!$this->isSuccessfulSlimrichResponse($meResponse)) {
+            return response()->json([
+                'message' => $this->errorMessage($meResponse->json(), 'Gagal mengambil profil akun'),
+            ], $this->safeStatus($meResponse));
+        }
+
+        $remoteUser = $this->extractUser($meResponse->json(), $loginPayload);
+        if (!$remoteUser) {
+            return response()->json(['message' => 'Data user dari server autentikasi tidak valid'], 502);
+        }
+
+        $user = $this->syncLocalUser($remoteUser, $email);
+
+        return response()->json([
+            'token' => $this->tokenFor($user),
+            'user' => $user,
+        ]);
+    }
+
+    private function syncLocalUser(array $remoteUser, string $fallbackEmail): User
+    {
+        $email = strtolower(trim((string) ($remoteUser['email'] ?? '')));
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $email = strtolower(trim($fallbackEmail));
+        }
+
+        $name = trim((string) ($remoteUser['name'] ?? ''));
+        if ($name === '') {
+            $name = Str::title(Str::before($email, '@'));
+        }
+
+        $department = $this->nullableString(
+            Arr::get($remoteUser, 'organization_name')
+            ?? Arr::get($remoteUser, 'department')
+            ?? Arr::get($remoteUser, 'division')
+        );
+        $position = $this->nullableString(
+            Arr::get($remoteUser, 'status_kerja')
+            ?? Arr::get($remoteUser, 'position')
+            ?? Arr::get($remoteUser, 'job_title')
+        );
+        $photo = $this->nullableString(Arr::get($remoteUser, 'photo'));
+
+        $user = User::firstOrNew(['email' => $email]);
+        if (!$user->exists) {
+            $user->password = Hash::make(Str::random(48));
+            $user->role = 'reporter';
+        }
+
+        $resolvedRole = $this->resolveRole($remoteUser);
+        if ($resolvedRole === 'admin') {
+            $user->role = 'admin';
+        } elseif (!$user->role) {
+            $user->role = 'reporter';
+        }
+
+        $user->name = $name;
+        $user->department = $department;
+        $user->position = $position;
+        $user->photo = $photo;
+        $user->save();
+
+        return $user->fresh();
+    }
+
+    private function resolveRole(array $remoteUser): string
+    {
+        $roles = Arr::get($remoteUser, 'roles', []);
+        if (is_string($roles)) {
+            $roles = [$roles];
+        }
+
+        if (is_array($roles)) {
+            foreach ($roles as $role) {
+                $text = strtolower(trim((string) $role));
+                if ($text === 'admin' || str_contains($text, 'administrator')) {
+                    return 'admin';
+                }
+            }
+        }
+
+        $singleRole = strtolower(trim((string) Arr::get($remoteUser, 'role', '')));
+        if ($singleRole === 'admin' || str_contains($singleRole, 'administrator')) {
+            return 'admin';
+        }
+
+        return 'reporter';
+    }
+
+    private function nullableString(mixed $value): ?string
+    {
+        if (!is_scalar($value)) {
+            return null;
+        }
+
+        $text = trim((string) $value);
+        return $text === '' ? null : $text;
+    }
+
+    private function useSlimrichAuth(): bool
+    {
+        if (!config('services.slimrich.enabled', false)) {
+            return false;
+        }
+
+        return trim((string) config('services.slimrich.base_url', '')) !== ''
+            && trim((string) config('services.slimrich.app_key', '')) !== ''
+            && trim((string) config('services.slimrich.app_secret', '')) !== '';
+    }
+
+    private function slimrichClient(): PendingRequest
+    {
+        $timeout = (int) config('services.slimrich.timeout', 12);
+        if ($timeout < 3) {
+            $timeout = 3;
+        }
+
+        return Http::acceptJson()
+            ->asJson()
+            ->withHeaders([
+                'X-App-Key' => (string) config('services.slimrich.app_key', ''),
+                'X-App-Secret' => (string) config('services.slimrich.app_secret', ''),
+            ])
+            ->timeout($timeout);
+    }
+
+    private function isSuccessfulSlimrichResponse(Response $response): bool
+    {
+        if (!$response->successful()) {
+            return false;
+        }
+
+        $json = $response->json();
+        if (is_array($json) && array_key_exists('success', $json)) {
+            return (bool) $json['success'];
+        }
+
+        return true;
+    }
+
+    private function safeStatus(Response $response): int
+    {
+        $status = $response->status();
+        return $status >= 400 ? $status : 422;
+    }
+
+    private function extractToken(mixed $payload): ?string
+    {
+        $token = data_get($payload, 'token')
+            ?? data_get($payload, 'access_token')
+            ?? data_get($payload, 'data.token')
+            ?? data_get($payload, 'data.access_token');
+
+        if (!is_string($token)) {
+            return null;
+        }
+
+        $token = trim($token);
+        return $token === '' ? null : $token;
+    }
+
+    private function extractUser(mixed $mePayload, mixed $loginPayload): ?array
+    {
+        $candidates = [
+            data_get($mePayload, 'user'),
+            data_get($mePayload, 'data.user'),
+            is_array($mePayload) ? $mePayload : null,
+            data_get($loginPayload, 'user'),
+            data_get($loginPayload, 'data.user'),
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (!is_array($candidate)) {
+                continue;
+            }
+
+            if (isset($candidate['email']) || isset($candidate['name']) || isset($candidate['id'])) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private function errorMessage(mixed $payload, string $fallback): string
+    {
+        $message = data_get($payload, 'message')
+            ?? data_get($payload, 'error')
+            ?? data_get($payload, 'errors.email.0')
+            ?? data_get($payload, 'errors.0');
+
+        if (!is_string($message) || trim($message) === '') {
+            return $fallback;
+        }
+
+        return trim($message);
     }
 
     private function tokenFor(User $user): string
@@ -73,4 +314,3 @@ class AuthController extends Controller
         ]);
     }
 }
-

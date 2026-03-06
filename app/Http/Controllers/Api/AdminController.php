@@ -12,9 +12,9 @@ use Illuminate\Validation\Rule;
 
 class AdminController extends Controller
 {
-    public function users()
+    public function users(Request $request)
     {
-        return DB::table('users')
+        $query = DB::table('users')
             ->leftJoin('points_log as pl', 'users.id', '=', 'pl.user_id')
             ->leftJoin('violations as v', function ($join) {
                 $join->on('pl.violation_id', '=', 'v.id')
@@ -44,8 +44,16 @@ class AdminController extends Controller
                 'users.created_at'
             )
             ->orderByDesc('points')
-            ->orderBy('users.name')
-            ->get();
+            ->orderBy('users.name');
+
+        if ($request->boolean('paginate')) {
+            $perPage = min(100, max(1, (int) $request->query('per_page', 10)));
+            $page = max(1, (int) $request->query('page', 1));
+
+            return $query->paginate($perPage, ['*'], 'page', $page);
+        }
+
+        return $query->get();
     }
 
     public function updateUser(Request $request, User $user)
@@ -73,7 +81,7 @@ class AdminController extends Controller
 
     public function verificationHistory(Request $request)
     {
-        $perPage = 10;
+        $perPage = min(100, max(1, (int) $request->query('per_page', 10)));
         $page = max(1, (int) $request->query('page', 1));
 
         return Violation::with(['rule:id,name', 'reporter:id,name,department,photo', 'violator:id,name,department,photo'])

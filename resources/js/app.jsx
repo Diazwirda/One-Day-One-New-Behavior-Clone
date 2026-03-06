@@ -26,6 +26,7 @@ const MONTH_OPTIONS = [
     { value: '12', label: 'Desember' },
 ];
 const HISTORY_PAGE_SIZE = 5;
+const PAGE_SIZE = 10;
 
 const STATUS_CLASS = {
     pending: 'badge pending',
@@ -150,6 +151,81 @@ function initials(name = '') {
         .slice(0, 2)
         .map((part) => part[0]?.toUpperCase())
         .join('');
+}
+
+function buildPaginationItems(currentPage, totalPages) {
+    const safeTotal = Math.max(1, Number(totalPages) || 1);
+    const safeCurrent = Math.min(Math.max(1, Number(currentPage) || 1), safeTotal);
+
+    const pages = new Set([1, safeTotal]);
+    for (let page = safeCurrent - 1; page <= safeCurrent + 1; page += 1) {
+        if (page > 1 && page < safeTotal) {
+            pages.add(page);
+        }
+    }
+
+    const sortedPages = [...pages].sort((a, b) => a - b);
+    const items = [];
+    let prev = null;
+
+    sortedPages.forEach((page) => {
+        if (prev !== null && page - prev > 1) {
+            items.push(`ellipsis-${prev}-${page}`);
+        }
+        items.push(page);
+        prev = page;
+    });
+
+    return items;
+}
+
+function PaginationControls({ page, lastPage, onPageChange }) {
+    if (lastPage <= 1) return null;
+
+    const items = buildPaginationItems(page, lastPage);
+
+    return (
+        <div className="history-pagination">
+            <button
+                type="button"
+                className="history-page-btn"
+                onClick={() => onPageChange(Math.max(page - 1, 1))}
+                disabled={page === 1}
+                aria-label="Halaman sebelumnya"
+            >
+                {'<'}
+            </button>
+            {items.map((item) => {
+                if (typeof item !== 'number') {
+                    return (
+                        <span key={item} className="history-page-ellipsis">
+                            ...
+                        </span>
+                    );
+                }
+
+                return (
+                    <button
+                        type="button"
+                        key={item}
+                        className={`history-page-btn ${item === page ? 'active' : ''}`}
+                        onClick={() => onPageChange(item)}
+                    >
+                        {item}
+                    </button>
+                );
+            })}
+            <button
+                type="button"
+                className="history-page-btn"
+                onClick={() => onPageChange(Math.min(page + 1, lastPage))}
+                disabled={page === lastPage}
+                aria-label="Halaman berikutnya"
+            >
+                {'>'}
+            </button>
+        </div>
+    );
 }
 
 function Avatar({ user, size = 42 }) {
@@ -1649,8 +1725,23 @@ function ProfilePage({ api, onUserUpdate, onToast }) {
 â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
 function AdminPage({ api, onToast }) {
     const [users, setUsers] = useState([]);
+    const [usersPage, setUsersPage] = useState(1);
+    const [usersLastPage, setUsersLastPage] = useState(1);
+    const [usersTotal, setUsersTotal] = useState(0);
+    const [usersLoading, setUsersLoading] = useState(true);
+
     const [rules, setRules] = useState([]);
+    const [rulesPage, setRulesPage] = useState(1);
+    const [rulesLastPage, setRulesLastPage] = useState(1);
+    const [rulesTotal, setRulesTotal] = useState(0);
+    const [rulesLoading, setRulesLoading] = useState(true);
+
     const [deletedRules, setDeletedRules] = useState([]);
+    const [deletedRulesPage, setDeletedRulesPage] = useState(1);
+    const [deletedRulesLastPage, setDeletedRulesLastPage] = useState(1);
+    const [deletedRulesTotal, setDeletedRulesTotal] = useState(0);
+    const [deletedRulesLoading, setDeletedRulesLoading] = useState(true);
+
     const [ruleForm, setRuleForm] = useState({ name: '', description: '', category: 'Internal Behavior' });
 
     /* â”€â”€ Report Download State â”€â”€ */
@@ -1660,20 +1751,114 @@ function AdminPage({ api, onToast }) {
     const [reportYear, setReportYear] = useState(() => String(new Date().getFullYear()));
     const [downloading, setDownloading] = useState(null); // 'excel' | 'pdf' | null
 
-    const load = () => {
-        api.get('/admin/users').then((res) => setUsers(res.data));
-        api.get('/rules').then((res) => setRules(res.data));
-        api.get('/admin/rules/deleted').then((res) => setDeletedRules(res.data));
+    const loadUsers = (targetPage = usersPage) => {
+        setUsersLoading(true);
+        return api.get('/admin/users', {
+            params: {
+                paginate: 1,
+                per_page: PAGE_SIZE,
+                page: targetPage,
+            },
+        })
+            .then((res) => {
+                const payload = res.data || {};
+                const items = Array.isArray(payload.data) ? payload.data : [];
+                const maxPage = Math.max(1, Number(payload.last_page || 1));
+
+                setUsers(items);
+                setUsersLastPage(maxPage);
+                setUsersTotal(Number(payload.total || items.length));
+
+                if (targetPage > maxPage) {
+                    setUsersPage(maxPage);
+                }
+            })
+            .catch(() => {
+                setUsers([]);
+                setUsersLastPage(1);
+                setUsersTotal(0);
+            })
+            .finally(() => setUsersLoading(false));
     };
 
-    useEffect(load, []);
+    const loadRules = (targetPage = rulesPage) => {
+        setRulesLoading(true);
+        return api.get('/rules', {
+            params: {
+                paginate: 1,
+                per_page: PAGE_SIZE,
+                page: targetPage,
+            },
+        })
+            .then((res) => {
+                const payload = res.data || {};
+                const items = Array.isArray(payload.data) ? payload.data : [];
+                const maxPage = Math.max(1, Number(payload.last_page || 1));
+
+                setRules(items);
+                setRulesLastPage(maxPage);
+                setRulesTotal(Number(payload.total || items.length));
+
+                if (targetPage > maxPage) {
+                    setRulesPage(maxPage);
+                }
+            })
+            .catch(() => {
+                setRules([]);
+                setRulesLastPage(1);
+                setRulesTotal(0);
+            })
+            .finally(() => setRulesLoading(false));
+    };
+
+    const loadDeletedRules = (targetPage = deletedRulesPage) => {
+        setDeletedRulesLoading(true);
+        return api.get('/admin/rules/deleted', {
+            params: {
+                paginate: 1,
+                per_page: PAGE_SIZE,
+                page: targetPage,
+            },
+        })
+            .then((res) => {
+                const payload = res.data || {};
+                const items = Array.isArray(payload.data) ? payload.data : [];
+                const maxPage = Math.max(1, Number(payload.last_page || 1));
+
+                setDeletedRules(items);
+                setDeletedRulesLastPage(maxPage);
+                setDeletedRulesTotal(Number(payload.total || items.length));
+
+                if (targetPage > maxPage) {
+                    setDeletedRulesPage(maxPage);
+                }
+            })
+            .catch(() => {
+                setDeletedRules([]);
+                setDeletedRulesLastPage(1);
+                setDeletedRulesTotal(0);
+            })
+            .finally(() => setDeletedRulesLoading(false));
+    };
+
+    useEffect(() => {
+        loadUsers(usersPage);
+    }, [api, usersPage]);
+
+    useEffect(() => {
+        loadRules(rulesPage);
+    }, [api, rulesPage]);
+
+    useEffect(() => {
+        loadDeletedRules(deletedRulesPage);
+    }, [api, deletedRulesPage]);
 
     const addRule = async (event) => {
         event.preventDefault();
         await api.post('/admin/rules', ruleForm);
         setRuleForm({ name: '', description: '', category: 'Internal Behavior' });
         onToast('Rule berhasil ditambahkan');
-        load();
+        await loadRules(rulesPage);
     };
 
     const formatDateTime = (value) => {
@@ -1701,7 +1886,10 @@ function AdminPage({ api, onToast }) {
         try {
             const { data } = await api.delete(`/admin/rules/${rule.id}`);
             onToast(data?.message || 'Rule dipindahkan ke arsip');
-            load();
+            await Promise.all([
+                loadRules(rulesPage),
+                loadDeletedRules(deletedRulesPage),
+            ]);
         } catch (error) {
             onToast(error?.response?.data?.message || 'Gagal menghapus rule', 'error');
         }
@@ -1711,7 +1899,10 @@ function AdminPage({ api, onToast }) {
         try {
             const { data } = await api.patch(`/admin/rules/${ruleId}/restore`);
             onToast(data?.message || 'Rule berhasil dipulihkan');
-            load();
+            await Promise.all([
+                loadRules(rulesPage),
+                loadDeletedRules(deletedRulesPage),
+            ]);
         } catch (error) {
             onToast(error?.response?.data?.message || 'Gagal memulihkan rule', 'error');
         }
@@ -1759,9 +1950,11 @@ function AdminPage({ api, onToast }) {
             <div className="card">
                 <div className="card-header">
                     <h3 className="card-title">👥 Manajemen User</h3>
+                    <span className="tag">Total {usersTotal}</span>
                 </div>
                 <div className="history-list">
-                    {users.map((u) => (
+                    {usersLoading && [1, 2, 3].map((n) => <div key={n} className="skeleton h64" />)}
+                    {!usersLoading && users.map((u) => (
                         <div key={u.id} className="history-item">
                             <div className="between">
                                 <div className="user-row">
@@ -1775,7 +1968,20 @@ function AdminPage({ api, onToast }) {
                             </div>
                         </div>
                     ))}
+                    {!usersLoading && users.length === 0 && (
+                        <div className="empty-state">
+                            <span>👥</span>
+                            <p>Belum ada data user</p>
+                        </div>
+                    )}
                 </div>
+                {!usersLoading && (
+                    <PaginationControls
+                        page={usersPage}
+                        lastPage={usersLastPage}
+                        onPageChange={setUsersPage}
+                    />
+                )}
             </div>
 
             {/* â”€â”€ Download Laporan Poin â”€â”€ */}
@@ -1875,6 +2081,7 @@ function AdminPage({ api, onToast }) {
             <div className="card">
                 <div className="card-header">
                     <h3 className="card-title">📋 Master Rules</h3>
+                    <span className="tag">Total {rulesTotal}</span>
                 </div>
                 <form className="spot-form" onSubmit={addRule}>
                     <div className="field-group">
@@ -1898,7 +2105,8 @@ function AdminPage({ api, onToast }) {
                 </p>
 
                 <div className="history-list" style={{ marginTop: 8 }}>
-                    {rules.map((rule) => (
+                    {rulesLoading && [1, 2, 3].map((n) => <div key={n} className="skeleton h64" />)}
+                    {!rulesLoading && rules.map((rule) => (
                         <div key={rule.id} className="history-item">
                             <div className="between">
                                 <div>
@@ -1915,16 +2123,30 @@ function AdminPage({ api, onToast }) {
                             </div>
                         </div>
                     ))}
+                    {!rulesLoading && rules.length === 0 && (
+                        <div className="empty-state">
+                            <span>📋</span>
+                            <p>Belum ada rule aktif</p>
+                        </div>
+                    )}
                 </div>
+                {!rulesLoading && (
+                    <PaginationControls
+                        page={rulesPage}
+                        lastPage={rulesLastPage}
+                        onPageChange={setRulesPage}
+                    />
+                )}
             </div>
 
             <div className="card">
                 <div className="card-header">
                     <h3 className="card-title">♻️ Restore Rules</h3>
-                    <span className="tag">{deletedRules.length}</span>
+                    <span className="tag">{deletedRulesTotal}</span>
                 </div>
                 <div className="history-list">
-                    {deletedRules.map((rule) => (
+                    {deletedRulesLoading && [1, 2, 3].map((n) => <div key={n} className="skeleton h64" />)}
+                    {!deletedRulesLoading && deletedRules.map((rule) => (
                         <div key={rule.id} className="history-item">
                             <div className="between">
                                 <div>
@@ -1946,13 +2168,20 @@ function AdminPage({ api, onToast }) {
                             </div>
                         </div>
                     ))}
-                    {deletedRules.length === 0 && (
+                    {!deletedRulesLoading && deletedRules.length === 0 && (
                         <div className="empty-state">
                             <span>♻️</span>
                             <p>Tidak ada rule terhapus. Data yang lebih dari 30 hari akan hilang otomatis.</p>
                         </div>
                     )}
                 </div>
+                {!deletedRulesLoading && (
+                    <PaginationControls
+                        page={deletedRulesPage}
+                        lastPage={deletedRulesLastPage}
+                        onPageChange={setDeletedRulesPage}
+                    />
+                )}
             </div>
         </div>
     );
@@ -1970,7 +2199,12 @@ function VerificationHistoryPage({ api }) {
         let active = true;
         setLoading(true);
 
-        api.get(`/admin/reports/history?page=${page}`)
+        api.get('/admin/reports/history', {
+            params: {
+                page,
+                per_page: PAGE_SIZE,
+            },
+        })
             .then((res) => {
                 if (!active) return;
 
@@ -2055,40 +2289,12 @@ function VerificationHistoryPage({ api }) {
                         </div>
                     )}
                 </div>
-                {!loading && lastPage > 1 && (
-                    <div className="history-pagination">
-                        <button
-                            type="button"
-                            className="history-page-btn"
-                            onClick={() => setPage((prev) => Math.max(prev - 1, 1))}
-                            disabled={page === 1}
-                            aria-label="Halaman sebelumnya"
-                        >
-                            {'<'}
-                        </button>
-                        {Array.from({ length: lastPage }, (_, index) => {
-                            const pageNo = index + 1;
-                            return (
-                                <button
-                                    type="button"
-                                    key={pageNo}
-                                    className={`history-page-btn ${pageNo === page ? 'active' : ''}`}
-                                    onClick={() => setPage(pageNo)}
-                                >
-                                    {pageNo}
-                                </button>
-                            );
-                        })}
-                        <button
-                            type="button"
-                            className="history-page-btn"
-                            onClick={() => setPage((prev) => Math.min(prev + 1, lastPage))}
-                            disabled={page === lastPage}
-                            aria-label="Halaman berikutnya"
-                        >
-                            {'>'}
-                        </button>
-                    </div>
+                {!loading && (
+                    <PaginationControls
+                        page={page}
+                        lastPage={lastPage}
+                        onPageChange={setPage}
+                    />
                 )}
             </div>
             <ImagePreviewModal

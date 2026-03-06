@@ -8,11 +8,20 @@ use Illuminate\Http\Request;
 
 class RuleController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         $this->purgeExpiredDeletedRules();
 
-        return Rule::orderBy('id')->get();
+        $query = Rule::orderBy('id');
+
+        if ($request->boolean('paginate')) {
+            $perPage = min(100, max(1, (int) $request->query('per_page', 10)));
+            $page = max(1, (int) $request->query('page', 1));
+
+            return $query->paginate($perPage, ['*'], 'page', $page);
+        }
+
+        return $query->get();
     }
 
     public function store(Request $request)
@@ -54,26 +63,27 @@ class RuleController extends Controller
         ]);
     }
 
-    public function deleted()
+    public function deleted(Request $request)
     {
         $this->purgeExpiredDeletedRules();
 
-        return Rule::onlyTrashed()
-            ->orderByDesc('deleted_at')
-            ->get()
-            ->map(function (Rule $rule) {
-                $daysLeft = max(0, 30 - $rule->deleted_at->diffInDays(now()));
+        $query = Rule::onlyTrashed()->orderByDesc('deleted_at');
 
-                return [
-                    'id' => $rule->id,
-                    'name' => $rule->name,
-                    'description' => $rule->description,
-                    'category' => $rule->category,
-                    'deleted_at' => $rule->deleted_at,
-                    'days_left' => $daysLeft,
-                    'purge_at' => $rule->deleted_at->copy()->addDays(30),
-                ];
-            })
+        if ($request->boolean('paginate')) {
+            $perPage = min(100, max(1, (int) $request->query('per_page', 10)));
+            $page = max(1, (int) $request->query('page', 1));
+
+            $paginator = $query->paginate($perPage, ['*'], 'page', $page);
+            $paginator->setCollection(
+                $paginator->getCollection()->map(fn (Rule $rule) => $this->formatDeletedRule($rule))
+            );
+
+            return $paginator;
+        }
+
+        return $query
+            ->get()
+            ->map(fn (Rule $rule) => $this->formatDeletedRule($rule))
             ->values();
     }
 
@@ -95,5 +105,20 @@ class RuleController extends Controller
         Rule::onlyTrashed()
             ->where('deleted_at', '<=', now()->subDays(30))
             ->forceDelete();
+    }
+
+    private function formatDeletedRule(Rule $rule): array
+    {
+        $daysLeft = max(0, 30 - $rule->deleted_at->diffInDays(now()));
+
+        return [
+            'id' => $rule->id,
+            'name' => $rule->name,
+            'description' => $rule->description,
+            'category' => $rule->category,
+            'deleted_at' => $rule->deleted_at,
+            'days_left' => $daysLeft,
+            'purge_at' => $rule->deleted_at->copy()->addDays(30),
+        ];
     }
 }

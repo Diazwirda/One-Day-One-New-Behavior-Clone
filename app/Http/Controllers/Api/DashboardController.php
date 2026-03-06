@@ -13,9 +13,16 @@ class DashboardController extends Controller
 {
     public function leaderboard(Request $request)
     {
-        $period = $request->query('period', 'all-time');
         $department = $request->query('department', 'all');
         $limit = (int) $request->query('limit', 0);
+        $perPage = (int) $request->query('per_page', 10);
+        if ($perPage < 1) {
+            $perPage = 10;
+        }
+        if ($perPage > 50) {
+            $perPage = 50;
+        }
+
         [$start, $end] = $this->periodRange($request);
 
         $query = DB::table('users')
@@ -38,36 +45,33 @@ class DashboardController extends Controller
         $query->select([
             'users.id',
             'users.name',
+            'users.email',
+            'users.age',
             'users.department',
+            'users.position',
             'users.photo',
             DB::raw('COALESCE(SUM(CASE WHEN v.id IS NOT NULL THEN pl.points ELSE 0 END), 0) as total_points'),
         ])
-            ->groupBy('users.id', 'users.name', 'users.department', 'users.photo')
+            ->groupBy('users.id', 'users.name', 'users.email', 'users.age', 'users.department', 'users.position', 'users.photo')
             ->orderByDesc('total_points')
             ->orderBy('users.name');
 
         if ($limit > 0) {
             $query->limit($limit);
+            return response()->json($this->rankRows($query->get()));
         }
 
-        $leaders = $query->get();
+        $leaders = $query->paginate($perPage);
+        $offset = ($leaders->currentPage() - 1) * $leaders->perPage();
+        $ranked = $this->rankRows(collect($leaders->items()), $offset)->values();
 
-        $ranked = $leaders->values()->map(function ($user, $index) {
-            $badge = match ($index) {
-                0 => 'gold',
-                1 => 'silver',
-                2 => 'bronze',
-                default => null,
-            };
-
-            return [
-                ...((array) $user),
-                'rank' => $index + 1,
-                'badge' => $badge,
-            ];
-        });
-
-        return response()->json($ranked);
+        return response()->json([
+            'data' => $ranked,
+            'current_page' => $leaders->currentPage(),
+            'last_page' => $leaders->lastPage(),
+            'per_page' => $leaders->perPage(),
+            'total' => $leaders->total(),
+        ]);
     }
 
     public function stats()
@@ -169,5 +173,24 @@ class DashboardController extends Controller
         }
 
         return $value;
+    }
+
+    private function rankRows($rows, int $offset = 0)
+    {
+        return collect($rows)->values()->map(function ($user, $index) use ($offset) {
+            $rank = $offset + $index + 1;
+            $badge = match ($rank) {
+                1 => 'gold',
+                2 => 'silver',
+                3 => 'bronze',
+                default => null,
+            };
+
+            return [
+                ...((array) $user),
+                'rank' => $rank,
+                'badge' => $badge,
+            ];
+        });
     }
 }

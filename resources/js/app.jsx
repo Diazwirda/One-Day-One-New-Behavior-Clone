@@ -485,6 +485,7 @@ function AuthScreen({ onAuth }) {
 function DashboardPage({ api, onOpenSpotting, onToast, isAdmin = false }) {
     const [myStats, setMyStats] = useState(null);
     const [topThree, setTopThree] = useState([]);
+    const [selectedLeader, setSelectedLeader] = useState(null);
     const [pending, setPending] = useState([]);
     const [statusUpdatingId, setStatusUpdatingId] = useState(null);
     const [adminUsers, setAdminUsers] = useState([]);
@@ -542,6 +543,8 @@ function DashboardPage({ api, onOpenSpotting, onToast, isAdmin = false }) {
     const closePhotoViewer = () => setPhotoViewer((prev) => ({ ...prev, open: false }));
     const prevPhoto = () => setPhotoViewer((prev) => ({ ...prev, index: Math.max(prev.index - 1, 0) }));
     const nextPhoto = () => setPhotoViewer((prev) => ({ ...prev, index: Math.min(prev.index + 1, prev.photos.length - 1) }));
+    const openLeaderDetail = (user, rank) => setSelectedLeader({ ...user, rank });
+    const closeLeaderDetail = () => setSelectedLeader(null);
 
     return (
         <div className="page-grid">
@@ -664,7 +667,7 @@ function DashboardPage({ api, onOpenSpotting, onToast, isAdmin = false }) {
                 <div className="leaderboard-list">
                     {topThree.length === 0 && [1, 2, 3].map((n) => <div key={n} className="skeleton h64" />)}
                     {topThree.map((u, i) => (
-                        <LeaderboardRow key={u.id} user={u} rank={i + 1} />
+                        <LeaderboardRow key={u.id} user={u} rank={u.rank || (i + 1)} onClick={openLeaderDetail} />
                     ))}
                 </div>
             </div>
@@ -685,6 +688,11 @@ function DashboardPage({ api, onOpenSpotting, onToast, isAdmin = false }) {
                 onClose={closePhotoViewer}
                 onPrev={prevPhoto}
                 onNext={nextPhoto}
+            />
+            <UserDetailModal
+                open={!!selectedLeader}
+                user={selectedLeader}
+                onClose={closeLeaderDetail}
             />
         </div>
     );
@@ -1139,6 +1147,11 @@ function LeaderboardPage({ api }) {
     const [period, setPeriod] = useState('all-time');
     const [department, setDepartment] = useState('all');
     const [rows, setRows] = useState([]);
+    const [selectedLeader, setSelectedLeader] = useState(null);
+    const [page, setPage] = useState(1);
+    const [lastPage, setLastPage] = useState(1);
+    const [total, setTotal] = useState(0);
+    const [loading, setLoading] = useState(true);
     const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
     const [selectedMonth, setSelectedMonth] = useState(() => String(new Date().getMonth() + 1));
     const [selectedYear, setSelectedYear] = useState(() => String(new Date().getFullYear()));
@@ -1174,9 +1187,15 @@ function LeaderboardPage({ api }) {
     }, [period, selectedWeek, weekOptions]);
 
     useEffect(() => {
+        setPage(1);
+    }, [period, department, selectedDate, selectedWeek, selectedMonth, selectedYear]);
+
+    useEffect(() => {
         const params = new URLSearchParams({
             period,
             department,
+            page: String(page),
+            per_page: '10',
         });
 
         if (period === 'daily' && selectedDate) {
@@ -1194,14 +1213,32 @@ function LeaderboardPage({ api }) {
         }
 
         const query = `/dashboard/leaderboard?${params.toString()}`;
-        api.get(query).then((res) => setRows(res.data));
-    }, [period, department, selectedDate, selectedWeek, selectedMonth, selectedYear]);
+        setLoading(true);
+        api.get(query)
+            .then((res) => {
+                const payload = res.data || {};
+                const items = Array.isArray(payload.data) ? payload.data : (Array.isArray(payload) ? payload : []);
+                const maxPage = Math.max(1, Number(payload.last_page || 1));
+
+                setRows(items);
+                setLastPage(maxPage);
+                setTotal(Number(payload.total || items.length));
+
+                if (page > maxPage) {
+                    setPage(maxPage);
+                }
+            })
+            .finally(() => setLoading(false));
+    }, [api, page, period, department, selectedDate, selectedWeek, selectedMonth, selectedYear]);
+    const openLeaderDetail = (user, rank) => setSelectedLeader({ ...user, rank });
+    const closeLeaderDetail = () => setSelectedLeader(null);
 
     return (
         <div className="page-grid">
             <div className="card">
                 <div className="card-header">
                     <h3 className="card-title">🏆 Leaderboard</h3>
+                    <span className="tag">Total {total}</span>
                 </div>
                 <div className="filter-row">
                     <select value={period} onChange={(e) => setPeriod(e.target.value)}>
@@ -1250,18 +1287,63 @@ function LeaderboardPage({ api }) {
                     </div>
                 )}
                 <div className="leaderboard-list">
-                    {rows.length === 0 && [1, 2, 3].map((n) => <div key={n} className="skeleton h64" />)}
-                    {rows.map((row, i) => (
-                        <LeaderboardRow key={row.id} user={row} rank={i + 1} />
+                    {loading && [1, 2, 3].map((n) => <div key={n} className="skeleton h64" />)}
+                    {!loading && rows.map((row, index) => (
+                        <LeaderboardRow
+                            key={row.id}
+                            user={row}
+                            rank={row.rank || (((page - 1) * 10) + index + 1)}
+                            onClick={openLeaderDetail}
+                        />
                     ))}
-                    {rows.length === 0 && (
+                    {!loading && rows.length === 0 && (
                         <div className="empty-state">
                             <span>📊</span>
                             <p>Belum ada data untuk filter ini</p>
                         </div>
                     )}
                 </div>
+                {!loading && lastPage > 1 && (
+                    <div className="history-pagination">
+                        <button
+                            type="button"
+                            className="history-page-btn"
+                            onClick={() => setPage((prev) => Math.max(prev - 1, 1))}
+                            disabled={page === 1}
+                            aria-label="Halaman sebelumnya"
+                        >
+                            {'<'}
+                        </button>
+                        {Array.from({ length: lastPage }, (_, index) => {
+                            const pageNo = index + 1;
+                            return (
+                                <button
+                                    type="button"
+                                    key={pageNo}
+                                    className={`history-page-btn ${pageNo === page ? 'active' : ''}`}
+                                    onClick={() => setPage(pageNo)}
+                                >
+                                    {pageNo}
+                                </button>
+                            );
+                        })}
+                        <button
+                            type="button"
+                            className="history-page-btn"
+                            onClick={() => setPage((prev) => Math.min(prev + 1, lastPage))}
+                            disabled={page === lastPage}
+                            aria-label="Halaman berikutnya"
+                        >
+                            {'>'}
+                        </button>
+                    </div>
+                )}
             </div>
+            <UserDetailModal
+                open={!!selectedLeader}
+                user={selectedLeader}
+                onClose={closeLeaderDetail}
+            />
         </div>
     );
 }
@@ -1274,6 +1356,7 @@ function ProfilePage({ api, onUserUpdate, onToast }) {
     const [form, setForm] = useState({ name: '', age: '', department: '', position: '' });
     const [photoPreview, setPhotoPreview] = useState(null);
     const [photoDeleting, setPhotoDeleting] = useState(false);
+    const [avatarSpotlightOpen, setAvatarSpotlightOpen] = useState(false);
     const [photoViewer, setPhotoViewer] = useState({ open: false, photos: [], index: 0, title: '' });
     const [historyPage, setHistoryPage] = useState(1);
 
@@ -1397,13 +1480,20 @@ function ProfilePage({ api, onUserUpdate, onToast }) {
             {/* Profile Summary */}
             <div className="card profile-summary-card">
                 <div className="profile-avatar-wrap">
-                    <div className="profile-avatar-ring">
-                        {profilePhotoUrl ? (
-                            <img src={profilePhotoUrl} alt={data.profile.name} className="profile-avatar-img" />
-                        ) : (
-                            <div className="profile-avatar-initials">{initials(data.profile.name)}</div>
-                        )}
-                    </div>
+                    <button
+                        type="button"
+                        className="profile-avatar-trigger"
+                        onClick={() => setAvatarSpotlightOpen(true)}
+                        aria-label={`Lihat detail foto ${data.profile.name}`}
+                    >
+                        <div className="profile-avatar-ring">
+                            {profilePhotoUrl ? (
+                                <img src={profilePhotoUrl} alt={data.profile.name} className="profile-avatar-img" />
+                            ) : (
+                                <div className="profile-avatar-initials">{initials(data.profile.name)}</div>
+                            )}
+                        </div>
+                    </button>
                     <label className="photo-upload-btn" title="Ganti foto">
                         <IconCamera />
                         <input type="file" accept="image/*" onChange={uploadPhoto} style={{ display: 'none' }} />
@@ -1541,6 +1631,14 @@ function ProfilePage({ api, onUserUpdate, onToast }) {
                 onClose={closePhotoViewer}
                 onPrev={prevPhoto}
                 onNext={nextPhoto}
+            />
+            <AvatarSpotlightModal
+                open={avatarSpotlightOpen}
+                user={{
+                    ...data.profile,
+                    photo_url: profilePhotoUrl || null,
+                }}
+                onClose={() => setAvatarSpotlightOpen(false)}
             />
         </div>
     );
@@ -2009,6 +2107,127 @@ function VerificationHistoryPage({ api }) {
 /* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
     SHARED COMPONENTS
 â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
+function AvatarSpotlightModal({ open, user, onClose }) {
+    useEffect(() => {
+        if (!open) return undefined;
+
+        const handleKeyDown = (event) => {
+            if (event.key === 'Escape') onClose?.();
+        };
+
+        document.addEventListener('keydown', handleKeyDown);
+        return () => document.removeEventListener('keydown', handleKeyDown);
+    }, [open, onClose]);
+
+    if (!open || !user) return null;
+
+    const profilePhotoUrl = user.photo_url || storageUrl(user.photo);
+
+    return (
+        <div className="ig-avatar-overlay" onClick={onClose}>
+            <div className="ig-avatar-modal" onClick={(event) => event.stopPropagation()}>
+                <div className="ig-avatar-stage">
+                    <div className="ig-avatar-ring">
+                        {profilePhotoUrl ? (
+                            <img src={profilePhotoUrl} alt={user.name || 'Foto profil'} />
+                        ) : (
+                            <div className="ig-avatar-fallback">{initials(user.name)}</div>
+                        )}
+                    </div>
+                    <h4>{user.name || '-'}</h4>
+                    <p>{user.department || user.position || 'Member'}</p>
+                </div>
+                <p className="ig-avatar-hint">Tap area luar untuk kembali</p>
+            </div>
+        </div>
+    );
+}
+
+function UserDetailModal({ open, user, onClose }) {
+    const [avatarSpotlightOpen, setAvatarSpotlightOpen] = useState(false);
+
+    useEffect(() => {
+        if (!open) return undefined;
+
+        const handleKeyDown = (event) => {
+            if (event.key === 'Escape') onClose?.();
+        };
+
+        document.addEventListener('keydown', handleKeyDown);
+        return () => document.removeEventListener('keydown', handleKeyDown);
+    }, [open, onClose]);
+
+    useEffect(() => {
+        if (!open) {
+            setAvatarSpotlightOpen(false);
+        }
+    }, [open, user?.id]);
+
+    if (!open || !user) return null;
+
+    const score = Number(user.total_points || 0);
+    const scoreLabel = score > 0 ? `+${score}` : `${score}`;
+    const profilePhotoUrl = storageUrl(user.photo);
+
+    return (
+        <>
+            <div className="user-detail-overlay" onClick={onClose}>
+                <div className="user-detail-modal" onClick={(event) => event.stopPropagation()}>
+                    <div className="user-detail-header">
+                        <strong>Detail User</strong>
+                        <button type="button" className="image-preview-close" onClick={onClose} aria-label="Tutup detail user">
+                            <IconClose />
+                        </button>
+                    </div>
+                    <div className="user-detail-body">
+                        <div className="user-detail-top">
+                            <button
+                                type="button"
+                                className={`user-detail-avatar-btn ${profilePhotoUrl ? 'has-photo' : ''}`}
+                                onClick={() => {
+                                    setAvatarSpotlightOpen(true);
+                                }}
+                                aria-label={`Lihat tampilan profil ${user.name}`}
+                            >
+                                <Avatar user={user} size={68} />
+                            </button>
+                            <div className="user-detail-main">
+                                <h4>{user.name || '-'}</h4>
+                                <p>{user.department || '-'}</p>
+                                <small>Klik avatar untuk tampilan profil</small>
+                            </div>
+                            <div className="user-detail-rank">#{user.rank || '-'}</div>
+                        </div>
+                        <div className="user-detail-grid">
+                            <div className="user-detail-item">
+                                <span>Email</span>
+                                <strong>{user.email || '-'}</strong>
+                            </div>
+                            <div className="user-detail-item">
+                                <span>Jabatan</span>
+                                <strong>{user.position || '-'}</strong>
+                            </div>
+                            <div className="user-detail-item">
+                                <span>Umur</span>
+                                <strong>{user.age ?? '-'}</strong>
+                            </div>
+                            <div className="user-detail-item">
+                                <span>Total Poin</span>
+                                <strong>{scoreLabel}</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <AvatarSpotlightModal
+                open={avatarSpotlightOpen}
+                user={user}
+                onClose={() => setAvatarSpotlightOpen(false)}
+            />
+        </>
+    );
+}
+
 function ImagePreviewModal({ open, photos = [], index = 0, title = 'Preview Gambar', onClose, onPrev, onNext }) {
     useEffect(() => {
         if (!open) return undefined;
@@ -2066,13 +2285,15 @@ function StatCard({ label, value, emoji, color }) {
     );
 }
 
-function LeaderboardRow({ user, rank }) {
+function LeaderboardRow({ user, rank, onClick }) {
     const medals = { 1: '#1', 2: '#2', 3: '#3' };
     const medalClass = { 1: 'gold', 2: 'silver', 3: 'bronze' };
     const points = Number(user.total_points || 0);
     const pointsLabel = points > 0 ? `+${points}` : `${points}`;
-    return (
-        <div className={`lb-row ${medalClass[rank] || ''}`}>
+    const isClickable = typeof onClick === 'function';
+    const className = `lb-row ${medalClass[rank] || ''} ${isClickable ? 'clickable' : ''}`;
+    const content = (
+        <>
             <div className="lb-rank">{medals[rank] || `#${rank}`}</div>
             <Avatar user={user} size={44} />
             <div className="lb-info">
@@ -2080,8 +2301,23 @@ function LeaderboardRow({ user, rank }) {
                 <small>{user.department || '-'}</small>
             </div>
             <div className="lb-points">{pointsLabel}</div>
-        </div>
+        </>
     );
+
+    if (isClickable) {
+        return (
+            <button
+                type="button"
+                className={`${className} lb-row-btn`}
+                onClick={() => onClick(user, rank)}
+                aria-label={`Lihat detail ${user.name}`}
+            >
+                {content}
+            </button>
+        );
+    }
+
+    return <div className={className}>{content}</div>;
 }
 
 /* â”€â”€ Bootstrap â”€â”€ */
@@ -2091,4 +2327,3 @@ try {
 } catch (error) {
     rootElement.innerHTML = `<pre style="color:#b91c1c;padding:20px;">${String(error)}</pre>`;
 }
-

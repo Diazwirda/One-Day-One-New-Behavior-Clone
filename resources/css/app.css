@@ -2078,6 +2078,38 @@ button {
     height: 14px;
 }
 
+.photo-delete-btn {
+    position: absolute;
+    bottom: 10px;
+    left: calc(50% - 56px);
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: var(--red);
+    color: #fff;
+    border: none;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(220, 38, 38, 0.35);
+    transition: all 0.15s;
+}
+
+.photo-delete-btn:hover:not(:disabled) {
+    background: #b91c1c;
+    transform: scale(1.1);
+}
+
+.photo-delete-btn:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+}
+
+.photo-delete-btn svg {
+    width: 13px;
+    height: 13px;
+}
+
 .profile-name {
     text-align: center;
     font-size: 18px;

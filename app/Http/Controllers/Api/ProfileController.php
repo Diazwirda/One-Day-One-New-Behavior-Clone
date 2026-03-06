@@ -8,7 +8,7 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 
 class ProfileController extends Controller
 {
@@ -59,28 +59,25 @@ class ProfileController extends Controller
         return response()->json($request->user()->fresh());
     }
 
-    public function updatePassword(Request $request)
+    public function deletePhoto(Request $request)
     {
-        $validated = $request->validate([
-            'current_password' => ['required', 'string'],
-            'password' => ['required', 'string', 'min:6', 'confirmed'],
-        ], [
-            'current_password.required' => 'Password saat ini wajib diisi.',
-            'password.required' => 'Password baru wajib diisi.',
-            'password.min' => 'Password baru minimal 6 karakter.',
-            'password.confirmed' => 'Konfirmasi password baru tidak cocok.',
-        ]);
-
         $user = $request->user();
-        if (!Hash::check($validated['current_password'], $user->password)) {
-            return response()->json(['message' => 'Password saat ini tidak sesuai.'], 422);
+        $currentPhoto = trim((string) ($user->photo ?? ''));
+
+        if ($currentPhoto !== '') {
+            $normalized = str_replace('\\', '/', ltrim($currentPhoto, '/'));
+            $normalized = preg_replace('#^(?:public|storage)/#i', '', $normalized) ?? '';
+
+            if ($normalized !== '' && !preg_match('#^https?://#i', $normalized)) {
+                Storage::disk('public')->delete($normalized);
+            }
         }
 
         $user->update([
-            'password' => Hash::make($validated['password']),
+            'photo' => null,
         ]);
 
-        return response()->json(['message' => 'Password berhasil diperbarui.']);
+        return response()->json($user->fresh());
     }
 
     private function streakDays(int $userId): int

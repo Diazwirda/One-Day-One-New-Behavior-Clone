@@ -1272,18 +1272,9 @@ function LeaderboardPage({ api }) {
 function ProfilePage({ api, onUserUpdate, onToast }) {
     const [data, setData] = useState(null);
     const [form, setForm] = useState({ name: '', age: '', department: '', position: '' });
-    const [passwordForm, setPasswordForm] = useState({
-        current_password: '',
-        password: '',
-        password_confirmation: '',
-    });
-    const [passwordLoading, setPasswordLoading] = useState(false);
-    const [passwordError, setPasswordError] = useState('');
     const [photoPreview, setPhotoPreview] = useState(null);
+    const [photoDeleting, setPhotoDeleting] = useState(false);
     const [photoViewer, setPhotoViewer] = useState({ open: false, photos: [], index: 0, title: '' });
-    const [showCurrentPw, setShowCurrentPw] = useState(false);
-    const [showNewPw, setShowNewPw] = useState(false);
-    const [showConfirmPw, setShowConfirmPw] = useState(false);
     const [historyPage, setHistoryPage] = useState(1);
 
     const load = () => {
@@ -1319,34 +1310,53 @@ function ProfilePage({ api, onUserUpdate, onToast }) {
     };
 
     const uploadPhoto = async (event) => {
+        const input = event.target;
         const file = event.target.files?.[0];
         if (!file) return;
+
+        if (photoPreview) {
+            URL.revokeObjectURL(photoPreview);
+        }
+
         const preview = URL.createObjectURL(file);
         setPhotoPreview(preview);
+
         const fd = new FormData();
         fd.append('photo', file);
-        const { data: profile } = await api.post('/profile/photo', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
-        onUserUpdate(profile);
-        onToast('Foto profil diperbarui');
-        load();
+
+        try {
+            const { data: profile } = await api.post('/profile/photo', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+            onUserUpdate(profile);
+            onToast('Foto profil diperbarui');
+            load();
+        } catch (err) {
+            URL.revokeObjectURL(preview);
+            setPhotoPreview(null);
+            onToast(err.response?.data?.message || 'Gagal mengunggah foto profil', 'error');
+        } finally {
+            input.value = '';
+        }
     };
 
-    const resetPassword = async (event) => {
-        event.preventDefault();
-        setPasswordError('');
-        setPasswordLoading(true);
+    const deletePhoto = async () => {
+        if (photoDeleting) return;
+
+        setPhotoDeleting(true);
         try {
-            await api.put('/profile/password', passwordForm);
-            setPasswordForm({
-                current_password: '',
-                password: '',
-                password_confirmation: '',
-            });
-            onToast('Password berhasil diperbarui');
+            const { data: profile } = await api.delete('/profile/photo');
+            onUserUpdate(profile);
+
+            if (photoPreview) {
+                URL.revokeObjectURL(photoPreview);
+            }
+            setPhotoPreview(null);
+
+            onToast('Foto profil berhasil dihapus');
+            load();
         } catch (err) {
-            setPasswordError(err.response?.data?.message || 'Gagal memperbarui password');
+            onToast(err.response?.data?.message || 'Gagal menghapus foto profil', 'error');
         } finally {
-            setPasswordLoading(false);
+            setPhotoDeleting(false);
         }
     };
 
@@ -1398,6 +1408,17 @@ function ProfilePage({ api, onUserUpdate, onToast }) {
                         <IconCamera />
                         <input type="file" accept="image/*" onChange={uploadPhoto} style={{ display: 'none' }} />
                     </label>
+                    {profilePhotoUrl && (
+                        <button
+                            type="button"
+                            className="photo-delete-btn"
+                            title="Hapus foto"
+                            onClick={deletePhoto}
+                            disabled={photoDeleting}
+                        >
+                            <IconTrash />
+                        </button>
+                    )}
                 </div>
                 <h3 className="profile-name">{data.profile.name}</h3>
                 <p className="profile-dept">{data.profile.department || 'No department'}</p>
@@ -1512,65 +1533,6 @@ function ProfilePage({ api, onUserUpdate, onToast }) {
                 </div>
             )}
 
-            {/* Reset Password */}
-            <div className="card">
-                <div className="card-header">
-                    <h3 className="card-title">🔒 Reset Password</h3>
-                </div>
-                <form onSubmit={resetPassword} className="spot-form">
-                    <div className="field-group">
-                        <label>Password Saat Ini</label>
-                        <div className="password-field">
-                            <input
-                                type={showCurrentPw ? 'text' : 'password'}
-                                required
-                                value={passwordForm.current_password}
-                                onChange={(e) => setPasswordForm({ ...passwordForm, current_password: e.target.value })}
-                                placeholder="Masukkan password saat ini"
-                            />
-                            <button type="button" className="password-toggle-btn" onClick={() => setShowCurrentPw((p) => !p)} title={showCurrentPw ? 'Sembunyikan' : 'Lihat'}>
-                                {showCurrentPw ? <IconEyeOff /> : <IconEye />}
-                            </button>
-                        </div>
-                    </div>
-                    <div className="field-group">
-                        <label>Password Baru</label>
-                        <div className="password-field">
-                            <input
-                                type={showNewPw ? 'text' : 'password'}
-                                required
-                                minLength={6}
-                                value={passwordForm.password}
-                                onChange={(e) => setPasswordForm({ ...passwordForm, password: e.target.value })}
-                                placeholder="Minimal 6 karakter"
-                            />
-                            <button type="button" className="password-toggle-btn" onClick={() => setShowNewPw((p) => !p)} title={showNewPw ? 'Sembunyikan' : 'Lihat'}>
-                                {showNewPw ? <IconEyeOff /> : <IconEye />}
-                            </button>
-                        </div>
-                    </div>
-                    <div className="field-group">
-                        <label>Konfirmasi Password Baru</label>
-                        <div className="password-field">
-                            <input
-                                type={showConfirmPw ? 'text' : 'password'}
-                                required
-                                minLength={6}
-                                value={passwordForm.password_confirmation}
-                                onChange={(e) => setPasswordForm({ ...passwordForm, password_confirmation: e.target.value })}
-                                placeholder="Ulangi password baru"
-                            />
-                            <button type="button" className="password-toggle-btn" onClick={() => setShowConfirmPw((p) => !p)} title={showConfirmPw ? 'Sembunyikan' : 'Lihat'}>
-                                {showConfirmPw ? <IconEyeOff /> : <IconEye />}
-                            </button>
-                        </div>
-                    </div>
-                    {passwordError && <p className="error-msg">{passwordError}</p>}
-                    <button type="submit" className="primary-btn" disabled={passwordLoading}>
-                        {passwordLoading ? <span className="btn-spinner" /> : 'Simpan Password Baru'}
-                    </button>
-                </form>
-            </div>
             <ImagePreviewModal
                 open={photoViewer.open}
                 photos={photoViewer.photos}
@@ -2129,6 +2091,4 @@ try {
 } catch (error) {
     rootElement.innerHTML = `<pre style="color:#b91c1c;padding:20px;">${String(error)}</pre>`;
 }
-
-
 

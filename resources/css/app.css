@@ -600,6 +600,7 @@ body {
     .leaderboard-time-row.single {
         grid-template-columns: 1fr;
     }
+
 }
 
 @media (max-width: 400px) {
@@ -2140,6 +2141,18 @@ button {
     gap: 12px;
 }
 
+.history-filter-row {
+    padding: 12px 20px 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.history-filter-row select,
+.history-filter-row input {
+    max-width: 100%;
+}
+
 .history-item {
     padding: 14px;
     border-radius: var(--radius-sm);
@@ -2940,6 +2953,10 @@ button {
     }
 
     .filter-row {
+        grid-template-columns: 1fr;
+    }
+
+    .history-filter-row {
         grid-template-columns: 1fr;
     }
 

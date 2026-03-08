@@ -179,6 +179,19 @@ function buildPaginationItems(currentPage, totalPages) {
     return items;
 }
 
+function toLocalDateInputValue(value) {
+    if (!value) return '';
+
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+
+    return `${year}-${month}-${day}`;
+}
+
 function PaginationControls({ page, lastPage, onPageChange }) {
     if (lastPage <= 1) return null;
 
@@ -1559,6 +1572,43 @@ function ProfilePage({ api, onUserUpdate, onToast }) {
     const [avatarSpotlightOpen, setAvatarSpotlightOpen] = useState(false);
     const [photoViewer, setPhotoViewer] = useState({ open: false, photos: [], index: 0, title: '' });
     const [historyPage, setHistoryPage] = useState(1);
+    const [historyStatusFilter, setHistoryStatusFilter] = useState('all');
+    const [historyDateMode, setHistoryDateMode] = useState('yearly');
+    const [historyDateValue, setHistoryDateValue] = useState(() => toLocalDateInputValue(new Date()));
+    const [historyMonthValue, setHistoryMonthValue] = useState(() => toLocalDateInputValue(new Date()).slice(0, 7));
+    const [historyYearValue, setHistoryYearValue] = useState(() => String(new Date().getFullYear()));
+    const historyItems = useMemo(() => (Array.isArray(data?.history) ? data.history : []), [data?.history]);
+    const historyYearOptions = useMemo(() => {
+        const years = new Set([String(new Date().getFullYear())]);
+        historyItems.forEach((item) => {
+            const dateText = toLocalDateInputValue(item?.incident_at);
+            if (dateText) years.add(dateText.slice(0, 4));
+        });
+        return [...years].sort((a, b) => Number(b) - Number(a));
+    }, [historyItems]);
+    const filteredHistoryItems = useMemo(() => {
+        let items = historyItems;
+
+        if (historyStatusFilter !== 'all') {
+            items = items.filter((item) => String(item?.status || '').toLowerCase() === historyStatusFilter);
+        }
+
+        if (historyDateMode === 'daily') {
+            items = items.filter((item) => toLocalDateInputValue(item?.incident_at) === historyDateValue);
+        }
+        if (historyDateMode === 'monthly') {
+            items = items.filter((item) => toLocalDateInputValue(item?.incident_at).slice(0, 7) === historyMonthValue);
+        }
+        if (historyDateMode === 'yearly') {
+            items = items.filter((item) => toLocalDateInputValue(item?.incident_at).slice(0, 4) === historyYearValue);
+        }
+
+        return items;
+    }, [historyItems, historyStatusFilter, historyDateMode, historyDateValue, historyMonthValue, historyYearValue]);
+    const historyTotalPages = Math.max(1, Math.ceil(filteredHistoryItems.length / HISTORY_PAGE_SIZE));
+    const currentHistoryPage = Math.min(historyPage, historyTotalPages);
+    const historyStart = (currentHistoryPage - 1) * HISTORY_PAGE_SIZE;
+    const pagedHistory = filteredHistoryItems.slice(historyStart, historyStart + HISTORY_PAGE_SIZE);
 
     const load = () => {
         api.get('/profile').then((res) => {
@@ -1574,10 +1624,11 @@ function ProfilePage({ api, onUserUpdate, onToast }) {
 
     useEffect(load, []);
     useEffect(() => {
-        const totalHistory = data?.history?.length || 0;
-        const totalPages = Math.max(1, Math.ceil(totalHistory / HISTORY_PAGE_SIZE));
-        setHistoryPage((prev) => Math.min(prev, totalPages));
-    }, [data?.history?.length]);
+        setHistoryPage((prev) => Math.min(prev, historyTotalPages));
+    }, [historyTotalPages]);
+    useEffect(() => {
+        setHistoryPage(1);
+    }, [historyStatusFilter, historyDateMode, historyDateValue, historyMonthValue, historyYearValue]);
 
     const saveProfile = async (event) => {
         event.preventDefault();
@@ -1669,11 +1720,6 @@ function ProfilePage({ api, onUserUpdate, onToast }) {
 
     const profilePhotoUrl = photoPreview || storageUrl(data.profile.photo);
     const isProfileAdmin = data.profile?.role === 'admin';
-    const historyItems = Array.isArray(data.history) ? data.history : [];
-    const historyTotalPages = Math.max(1, Math.ceil(historyItems.length / HISTORY_PAGE_SIZE));
-    const currentHistoryPage = Math.min(historyPage, historyTotalPages);
-    const historyStart = (currentHistoryPage - 1) * HISTORY_PAGE_SIZE;
-    const pagedHistory = historyItems.slice(historyStart, historyStart + HISTORY_PAGE_SIZE);
 
     return (
         <div className="page-grid profile-grid">
@@ -1750,42 +1796,80 @@ function ProfilePage({ api, onUserUpdate, onToast }) {
                     <div className="card-header">
                         <h3 className="card-title">📋 Riwayat Spotting</h3>
                     </div>
+                    <div className="history-filter-row">
+                        <select value={historyStatusFilter} onChange={(e) => setHistoryStatusFilter(e.target.value)}>
+                            <option value="all">Semua Status</option>
+                            <option value="verified">Verified</option>
+                            <option value="pending">Pending</option>
+                            <option value="rejected">Rejected</option>
+                        </select>
+                        <select value={historyDateMode} onChange={(e) => setHistoryDateMode(e.target.value)}>
+                            <option value="all">Semua Tanggal</option>
+                            <option value="daily">Harian</option>
+                            <option value="monthly">Bulanan</option>
+                            <option value="yearly">Tahunan</option>
+                        </select>
+                        {historyDateMode === 'daily' && (
+                            <input
+                                type="date"
+                                value={historyDateValue}
+                                onChange={(e) => setHistoryDateValue(e.target.value)}
+                            />
+                        )}
+                        {historyDateMode === 'monthly' && (
+                            <input
+                                type="month"
+                                value={historyMonthValue}
+                                onChange={(e) => setHistoryMonthValue(e.target.value)}
+                            />
+                        )}
+                        {historyDateMode === 'yearly' && (
+                            <select value={historyYearValue} onChange={(e) => setHistoryYearValue(e.target.value)}>
+                                {historyYearOptions.map((year) => (
+                                    <option key={year} value={year}>{year}</option>
+                                ))}
+                            </select>
+                        )}
+                    </div>
                     <div className="history-list">
-                        {pagedHistory.map((record) => (
-                            <div key={record.id} className="history-item">
-                                <div className="history-top">
-                                    <strong className="history-rule">{record.rule?.name}</strong>
-                                    <span className={STATUS_CLASS[record.status]}>{record.status.toUpperCase()}</span>
-                                </div>
-                                <small className="history-meta">
-                                    {record.violator?.name} - {new Date(record.incident_at).toLocaleString()}
-                                </small>
-                                {record.description && <p className="history-desc">{record.description}</p>}
-                                {record.photos && record.photos.length > 0 && (
-                                    <div className="report-photos">
-                                        {record.photos.map((p, i) => (
-                                            <button
-                                                type="button"
-                                                key={i}
-                                                className="report-thumb-btn"
-                                                onClick={() => openPhotoViewer(record.photos, i, `Bukti ${record.rule?.name || 'Riwayat Spotting'}`)}
-                                                title={`Lihat foto ${i + 1}`}
-                                            >
-                                                <img src={storageUrl(p.path || p)} alt={`Bukti ${i + 1}`} className="report-thumb" />
-                                            </button>
-                                        ))}
+                        {pagedHistory.map((record) => {
+                            const statusKey = String(record.status || '').toLowerCase();
+                            return (
+                                <div key={record.id} className="history-item">
+                                    <div className="history-top">
+                                        <strong className="history-rule">{record.rule?.name}</strong>
+                                        <span className={STATUS_CLASS[statusKey] || 'badge'}>{statusKey ? statusKey.toUpperCase() : '-'}</span>
                                     </div>
-                                )}
-                            </div>
-                        ))}
-                        {historyItems.length === 0 && (
+                                    <small className="history-meta">
+                                        {record.violator?.name} - {new Date(record.incident_at).toLocaleString()}
+                                    </small>
+                                    {record.description && <p className="history-desc">{record.description}</p>}
+                                    {record.photos && record.photos.length > 0 && (
+                                        <div className="report-photos">
+                                            {record.photos.map((p, i) => (
+                                                <button
+                                                    type="button"
+                                                    key={i}
+                                                    className="report-thumb-btn"
+                                                    onClick={() => openPhotoViewer(record.photos, i, `Bukti ${record.rule?.name || 'Riwayat Spotting'}`)}
+                                                    title={`Lihat foto ${i + 1}`}
+                                                >
+                                                    <img src={storageUrl(p.path || p)} alt={`Bukti ${i + 1}`} className="report-thumb" />
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })}
+                        {filteredHistoryItems.length === 0 && (
                             <div className="empty-state">
                                 <span>🗂️</span>
-                                <p>Belum ada riwayat spotting</p>
+                                <p>{historyItems.length === 0 ? 'Belum ada riwayat spotting' : 'Tidak ada data pada filter yang dipilih'}</p>
                             </div>
                         )}
                     </div>
-                    {historyItems.length > HISTORY_PAGE_SIZE && (
+                    {filteredHistoryItems.length > HISTORY_PAGE_SIZE && (
                         <div className="history-pagination">
                             <button
                                 type="button"

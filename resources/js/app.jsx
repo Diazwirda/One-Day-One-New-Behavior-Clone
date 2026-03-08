@@ -1743,6 +1743,9 @@ function AdminPage({ api, onToast }) {
     const [deletedRulesLoading, setDeletedRulesLoading] = useState(true);
 
     const [ruleForm, setRuleForm] = useState({ name: '', description: '', category: 'Internal Behavior' });
+    const [editingRuleId, setEditingRuleId] = useState(null);
+    const ruleFormRef = useRef(null);
+    const ruleNameInputRef = useRef(null);
 
     /* â”€â”€ Report Download State â”€â”€ */
     const [reportPeriod, setReportPeriod] = useState('monthly');
@@ -1853,12 +1856,69 @@ function AdminPage({ api, onToast }) {
         loadDeletedRules(deletedRulesPage);
     }, [api, deletedRulesPage]);
 
-    const addRule = async (event) => {
-        event.preventDefault();
-        await api.post('/admin/rules', ruleForm);
+    useEffect(() => {
+        if (!editingRuleId) return undefined;
+
+        ruleFormRef.current?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'start',
+        });
+
+        const timer = window.setTimeout(() => {
+            ruleNameInputRef.current?.focus();
+            ruleNameInputRef.current?.select();
+        }, 300);
+
+        return () => window.clearTimeout(timer);
+    }, [editingRuleId]);
+
+    const resetRuleForm = () => {
         setRuleForm({ name: '', description: '', category: 'Internal Behavior' });
-        onToast('Rule berhasil ditambahkan');
-        await loadRules(rulesPage);
+        setEditingRuleId(null);
+    };
+
+    const normalizeRulePayload = () => {
+        const name = ruleForm.name.trim();
+        if (!name) return null;
+
+        return {
+            name,
+            category: ruleForm.category.trim() || null,
+            description: ruleForm.description.trim() || null,
+        };
+    };
+
+    const beginEditRule = (rule) => {
+        setEditingRuleId(rule.id);
+        setRuleForm({
+            name: rule.name || '',
+            category: rule.category || '',
+            description: rule.description || '',
+        });
+    };
+
+    const submitRule = async (event) => {
+        event.preventDefault();
+        const payload = normalizeRulePayload();
+        if (!payload) {
+            onToast('Nama rule wajib diisi', 'error');
+            return;
+        }
+
+        try {
+            if (editingRuleId) {
+                await api.put(`/admin/rules/${editingRuleId}`, payload);
+                onToast('Rule berhasil diperbarui');
+            } else {
+                await api.post('/admin/rules', payload);
+                onToast('Rule berhasil ditambahkan');
+            }
+
+            resetRuleForm();
+            await loadRules(rulesPage);
+        } catch (error) {
+            onToast(error?.response?.data?.message || (editingRuleId ? 'Gagal memperbarui rule' : 'Gagal menambahkan rule'), 'error');
+        }
     };
 
     const formatDateTime = (value) => {
@@ -1885,6 +1945,9 @@ function AdminPage({ api, onToast }) {
 
         try {
             const { data } = await api.delete(`/admin/rules/${rule.id}`);
+            if (editingRuleId === rule.id) {
+                resetRuleForm();
+            }
             onToast(data?.message || 'Rule dipindahkan ke arsip');
             await Promise.all([
                 loadRules(rulesPage),
@@ -2083,10 +2146,10 @@ function AdminPage({ api, onToast }) {
                     <h3 className="card-title">📋 Master Rules</h3>
                     <span className="tag">Total {rulesTotal}</span>
                 </div>
-                <form className="spot-form" onSubmit={addRule}>
+                <form ref={ruleFormRef} className="spot-form" onSubmit={submitRule}>
                     <div className="field-group">
                         <label>Nama Rule</label>
-                        <input required placeholder="Nama rule" value={ruleForm.name} onChange={(e) => setRuleForm({ ...ruleForm, name: e.target.value })} />
+                        <input ref={ruleNameInputRef} required placeholder="Nama rule" value={ruleForm.name} onChange={(e) => setRuleForm({ ...ruleForm, name: e.target.value })} />
                     </div>
                     <div className="field-group">
                         <label>Kategori</label>
@@ -2096,7 +2159,25 @@ function AdminPage({ api, onToast }) {
                         <label>Deskripsi</label>
                         <textarea placeholder="Deskripsi rule" value={ruleForm.description} onChange={(e) => setRuleForm({ ...ruleForm, description: e.target.value })} />
                     </div>
-                    <button type="submit" className="primary-btn">+ Tambah Rule</button>
+                    <div className="rule-form-actions">
+                        <button type="submit" className="primary-btn">
+                            {editingRuleId ? 'Simpan Perubahan Rule' : '+ Tambah Rule'}
+                        </button>
+                        {editingRuleId && (
+                            <button
+                                type="button"
+                                className="rule-cancel-btn"
+                                onClick={resetRuleForm}
+                            >
+                                Batal Edit
+                            </button>
+                        )}
+                    </div>
+                    {editingRuleId && (
+                        <small className="rule-edit-hint">
+                            Mode edit aktif. Simpan perubahan atau klik Batal Edit untuk menambah rule baru.
+                        </small>
+                    )}
                 </form>
 
                 <p className="rule-softdelete-note">
@@ -2111,15 +2192,26 @@ function AdminPage({ api, onToast }) {
                             <div className="between">
                                 <div>
                                     <strong>{rule.name}</strong>
-                                    <small style={{ display: 'block', color: 'var(--muted)' }}>{rule.category || '-'}</small>
+                                    <small className="rule-row-meta">{rule.category || '-'}</small>
+                                    <small className="rule-row-meta">{rule.description || '-'}</small>
                                 </div>
-                                <button
-                                    type="button"
-                                    className="reject-btn"
-                                    onClick={() => deleteRule(rule)}
-                                >
-                                    Hapus
-                                </button>
+                                <div className="rule-row-actions">
+                                    <button
+                                        type="button"
+                                        className="edit-btn"
+                                        onClick={() => beginEditRule(rule)}
+                                        disabled={editingRuleId === rule.id}
+                                    >
+                                        {editingRuleId === rule.id ? 'Sedang Diedit' : 'Edit'}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="reject-btn"
+                                        onClick={() => deleteRule(rule)}
+                                    >
+                                        Hapus
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     ))}

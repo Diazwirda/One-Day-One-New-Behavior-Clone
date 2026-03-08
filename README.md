@@ -58,3 +58,9 @@ composer run dev
 - Email: `admin@onedayonerule.local`
 - Password: `password`
 
+## Catatan Integrasi Slimrich
+- Jika `SLIMRICH_AUTH_ENABLED=true`, login user non-admin akan tetap lewat API Slimrich.
+- Agar akun `admin` lokal (contoh default admin hasil seed) tetap bisa login, set:
+```env
+SLIMRICH_ALLOW_LOCAL_ADMIN_LOGIN=true
+```

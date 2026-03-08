@@ -37,6 +37,7 @@ return [
 
     'slimrich' => [
         'enabled' => env('SLIMRICH_AUTH_ENABLED', false),
+        'allow_local_admin_login' => env('SLIMRICH_ALLOW_LOCAL_ADMIN_LOGIN', true),
         'base_url' => env('SLIMRICH_BASE_URL', ''),
         'app_key' => env('SLIMRICH_APP_KEY', ''),
         'app_secret' => env('SLIMRICH_APP_SECRET', ''),

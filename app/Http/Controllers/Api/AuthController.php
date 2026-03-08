@@ -31,6 +31,13 @@ class AuthController extends Controller
         ]);
 
         if ($this->useSlimrichAuth()) {
+            if ($this->allowLocalAdminLogin()) {
+                $localAdmin = $this->localAdminByEmail($validated['email']);
+                if ($localAdmin) {
+                    return $this->loginLocalAdmin($localAdmin, $validated['password']);
+                }
+            }
+
             return $this->loginViaSlimrich($validated['email'], $validated['password']);
         }
 
@@ -68,6 +75,25 @@ class AuthController extends Controller
             'token' => $this->tokenFor($user),
             'user' => $user,
         ]);
+    }
+
+    private function loginLocalAdmin(User $user, string $password)
+    {
+        if (!Hash::check($password, $user->password)) {
+            return response()->json(['message' => 'Email atau password salah'], 422);
+        }
+
+        return response()->json([
+            'token' => $this->tokenFor($user),
+            'user' => $user,
+        ]);
+    }
+
+    private function localAdminByEmail(string $email): ?User
+    {
+        return User::where('email', $email)
+            ->where('role', 'admin')
+            ->first();
     }
 
     private function loginViaSlimrich(string $email, string $password)
@@ -211,6 +237,11 @@ class AuthController extends Controller
         return trim((string) config('services.slimrich.base_url', '')) !== ''
             && trim((string) config('services.slimrich.app_key', '')) !== ''
             && trim((string) config('services.slimrich.app_secret', '')) !== '';
+    }
+
+    private function allowLocalAdminLogin(): bool
+    {
+        return (bool) config('services.slimrich.allow_local_admin_login', true);
     }
 
     private function slimrichClient(): PendingRequest

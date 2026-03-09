@@ -576,6 +576,8 @@ function DashboardPage({ api, onOpenSpotting, onToast, isAdmin = false }) {
     const [topThree, setTopThree] = useState([]);
     const [selectedLeader, setSelectedLeader] = useState(null);
     const [pending, setPending] = useState([]);
+    const [pendingPage, setPendingPage] = useState(1);
+    const PENDING_PAGE_SIZE = 5;
     const [statusUpdatingId, setStatusUpdatingId] = useState(null);
     const [adminUsers, setAdminUsers] = useState([]);
     const [rules, setRules] = useState([]);
@@ -594,6 +596,13 @@ function DashboardPage({ api, onOpenSpotting, onToast, isAdmin = false }) {
 
     useEffect(load, [isAdmin]);
 
+    useEffect(() => {
+        const totalPages = Math.max(1, Math.ceil(pending.length / PENDING_PAGE_SIZE));
+        if (pendingPage > totalPages) {
+            setPendingPage(totalPages);
+        }
+    }, [pending.length, pendingPage]);
+
     const nonAdminCount = adminUsers.filter((u) => u.role !== 'admin').length;
     const adminCount = adminUsers.filter((u) => u.role === 'admin').length;
 
@@ -603,7 +612,13 @@ function DashboardPage({ api, onOpenSpotting, onToast, isAdmin = false }) {
         setStatusUpdatingId(id);
         try {
             await api.patch(`/admin/violations/${id}/status`, { status });
-            setPending((prev) => prev.filter((report) => report.id !== id));
+            setPending((prev) => {
+                const updated = prev.filter((report) => report.id !== id);
+                // Reset to page 1 if current page becomes empty after removal
+                const totalPages = Math.max(1, Math.ceil(updated.length / PENDING_PAGE_SIZE));
+                setPendingPage((p) => Math.min(p, totalPages));
+                return updated;
+            });
             onToast?.(`Laporan ${status === 'verified' ? 'diverifikasi' : 'ditolak'}`);
 
             // Refresh dependent admin cards without blocking button UX.
@@ -686,67 +701,86 @@ function DashboardPage({ api, onOpenSpotting, onToast, isAdmin = false }) {
                 )}
             </div>
 
-            {isAdmin && (
-                <div className="card">
-                    <div className="card-header">
-                        <h3 className="card-title">🔔 Verifikasi Laporan Pending</h3>
-                        {pending.length > 0 && <span className="badge-count">{pending.length}</span>}
-                    </div>
-                    <div className="history-list">
-                        {pending.map((report) => (
-                            <div key={report.id} className="history-item pending-report">
-                                <div className="history-top">
-                                    <strong className="history-rule">{report.rule?.name}</strong>
-                                    <span className="badge pending">PENDING</span>
-                                </div>
-                                <small className="history-meta">
-                                    {report.reporter?.name || '-'} {'->'} {report.violator?.name || '-'}
-                                </small>
-                                {report.description && <p className="history-desc">{report.description}</p>}
-                                {report.photos && report.photos.length > 0 && (
-                                    <div className="report-photos">
-                                        {report.photos.map((p, i) => (
-                                            <button
-                                                type="button"
-                                                key={i}
-                                                className="report-thumb-btn"
-                                                onClick={() => openPhotoViewer(report.photos, i, `Bukti ${report.rule?.name || 'Laporan'}`)}
-                                                title={`Lihat foto ${i + 1}`}
-                                            >
-                                                <img src={storageUrl(p.path || p)} alt={`Bukti ${i + 1}`} className="report-thumb" />
-                                            </button>
-                                        ))}
-                                    </div>
-                                )}
-                                <div className="report-actions">
-                                    <button
-                                        type="button"
-                                        className="verify-btn"
-                                        onClick={() => updatePendingStatus(report.id, 'verified')}
-                                        disabled={statusUpdatingId === report.id}
-                                    >
-                                        {statusUpdatingId === report.id ? 'Memproses...' : 'Verify'}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className="reject-btn"
-                                        onClick={() => updatePendingStatus(report.id, 'rejected')}
-                                        disabled={statusUpdatingId === report.id}
-                                    >
-                                        {statusUpdatingId === report.id ? 'Memproses...' : 'Reject'}
-                                    </button>
-                                </div>
-                            </div>
-                        ))}
-                        {pending.length === 0 && (
-                            <div className="empty-state">
-                                <span>✅</span>
-                                <p>Mantap! Tidak ada laporan pending</p>
+            {isAdmin && (() => {
+                const pendingTotalPages = Math.max(1, Math.ceil(pending.length / PENDING_PAGE_SIZE));
+                const pendingStart = pending.length === 0 ? 0 : ((pendingPage - 1) * PENDING_PAGE_SIZE) + 1;
+                const pendingEnd = Math.min(pendingPage * PENDING_PAGE_SIZE, pending.length);
+                const pendingSlice = pending.slice(
+                    (pendingPage - 1) * PENDING_PAGE_SIZE,
+                    pendingPage * PENDING_PAGE_SIZE
+                );
+                return (
+                    <div className="card">
+                        <div className="card-header">
+                            <h3 className="card-title">🔔 Verifikasi Laporan Pending</h3>
+                            {pending.length > 0 && <span className="badge-count">{pending.length}</span>}
+                        </div>
+                        {pending.length > 0 && (
+                            <div className="history-helper">
+                                Menampilkan {pendingStart}-{pendingEnd} dari {pending.length} laporan
                             </div>
                         )}
+                        <div className="history-list">
+                            {pendingSlice.map((report) => (
+                                <div key={report.id} className="history-item pending-report">
+                                    <div className="history-top">
+                                        <strong className="history-rule">{report.rule?.name}</strong>
+                                        <span className="badge pending">PENDING</span>
+                                    </div>
+                                    <small className="history-meta">
+                                        {report.reporter?.name || '-'} {'->'} {report.violator?.name || '-'}
+                                    </small>
+                                    {report.description && <p className="history-desc">{report.description}</p>}
+                                    {report.photos && report.photos.length > 0 && (
+                                        <div className="report-photos">
+                                            {report.photos.map((p, i) => (
+                                                <button
+                                                    type="button"
+                                                    key={i}
+                                                    className="report-thumb-btn"
+                                                    onClick={() => openPhotoViewer(report.photos, i, `Bukti ${report.rule?.name || 'Laporan'}`)}
+                                                    title={`Lihat foto ${i + 1}`}
+                                                >
+                                                    <img src={storageUrl(p.path || p)} alt={`Bukti ${i + 1}`} className="report-thumb" />
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+                                    <div className="report-actions">
+                                        <button
+                                            type="button"
+                                            className="verify-btn"
+                                            onClick={() => updatePendingStatus(report.id, 'verified')}
+                                            disabled={statusUpdatingId === report.id}
+                                        >
+                                            {statusUpdatingId === report.id ? 'Memproses...' : 'Verify'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="reject-btn"
+                                            onClick={() => updatePendingStatus(report.id, 'rejected')}
+                                            disabled={statusUpdatingId === report.id}
+                                        >
+                                            {statusUpdatingId === report.id ? 'Memproses...' : 'Reject'}
+                                        </button>
+                                    </div>
+                                </div>
+                            ))}
+                            {pending.length === 0 && (
+                                <div className="empty-state">
+                                    <span>✅</span>
+                                    <p>Mantap! Tidak ada laporan pending</p>
+                                </div>
+                            )}
+                        </div>
+                        <PaginationControls
+                            page={pendingPage}
+                            lastPage={pendingTotalPages}
+                            onPageChange={setPendingPage}
+                        />
                     </div>
-                </div>
-            )}
+                );
+            })()}
 
             <div className="card">
                 <div className="card-header">
@@ -2488,6 +2522,11 @@ function AdminPage({ api, onToast }) {
 }
 
 function VerificationHistoryPage({ api }) {
+    const today = new Date();
+    const defaultDate = today.toISOString().slice(0, 10);
+    const defaultMonth = today.toISOString().slice(0, 7);
+    const defaultYear = String(today.getFullYear());
+
     const [rows, setRows] = useState([]);
     const [page, setPage] = useState(1);
     const [lastPage, setLastPage] = useState(1);
@@ -2495,16 +2534,73 @@ function VerificationHistoryPage({ api }) {
     const [loading, setLoading] = useState(true);
     const [photoViewer, setPhotoViewer] = useState({ open: false, photos: [], index: 0, title: '' });
 
+    // ── Filters ──────────────────────────────────────────────────────────
+    const [statusFilter, setStatusFilter] = useState('all'); // all | verified | rejected
+    const [dateMode, setDateMode] = useState('all');         // all | daily | monthly | yearly
+    const [filterDate, setFilterDate] = useState(defaultDate);
+    const [filterMonth, setFilterMonth] = useState(defaultMonth);
+    const [filterYear, setFilterYear] = useState(defaultYear);
+
+    const availableYears = useMemo(() => {
+        const baseYear = Number(defaultYear);
+        return Array.from({ length: 10 }, (_, i) => String(baseYear - i));
+    }, [defaultYear]);
+
+    const statusText = useMemo(() => {
+        if (statusFilter === 'verified') return 'Verified';
+        if (statusFilter === 'rejected') return 'Reject';
+        return 'Semua status';
+    }, [statusFilter]);
+
+    const dateText = useMemo(() => {
+        if (dateMode === 'daily' && filterDate) {
+            const parsed = new Date(`${filterDate}T00:00:00`);
+            if (!Number.isNaN(parsed.getTime())) {
+                return `Tanggal ${parsed.toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' })}`;
+            }
+        }
+        if (dateMode === 'monthly' && filterMonth) {
+            const parsed = new Date(`${filterMonth}-01T00:00:00`);
+            if (!Number.isNaN(parsed.getTime())) {
+                return `Bulan ${parsed.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })}`;
+            }
+        }
+        if (dateMode === 'yearly' && filterYear) {
+            return `Tahun ${filterYear}`;
+        }
+        return 'Semua tanggal';
+    }, [dateMode, filterDate, filterMonth, filterYear]);
+
+    // Helper: reset to page 1 whenever a filter changes
+    const applyFilter = (setter, value) => {
+        setter(value);
+        setPage(1);
+    };
+
+    const resetFilters = () => {
+        setStatusFilter('all');
+        setDateMode('all');
+        setFilterDate(defaultDate);
+        setFilterMonth(defaultMonth);
+        setFilterYear(defaultYear);
+        setPage(1);
+    };
+
     useEffect(() => {
         let active = true;
         setLoading(true);
 
-        api.get('/admin/reports/history', {
-            params: {
-                page,
-                per_page: PAGE_SIZE,
-            },
-        })
+        const params = {
+            page,
+            per_page: PAGE_SIZE,
+            status: statusFilter,
+            date_mode: dateMode,
+        };
+        if (dateMode === 'daily') params.date = filterDate;
+        if (dateMode === 'monthly') params.month = filterMonth;
+        if (dateMode === 'yearly') params.year = filterYear;
+
+        api.get('/admin/reports/history', { params })
             .then((res) => {
                 if (!active) return;
 
@@ -2516,18 +2612,12 @@ function VerificationHistoryPage({ api }) {
                 setLastPage(maxPage);
                 setTotal(Number(payload.total || items.length));
 
-                if (page > maxPage) {
-                    setPage(maxPage);
-                }
+                if (page > maxPage) setPage(maxPage);
             })
-            .finally(() => {
-                if (active) setLoading(false);
-            });
+            .finally(() => { if (active) setLoading(false); });
 
-        return () => {
-            active = false;
-        };
-    }, [api, page]);
+        return () => { active = false; };
+    }, [api, page, statusFilter, dateMode, filterDate, filterMonth, filterYear]);
 
     const openPhotoViewer = (photos, startIndex = 0, title = 'Foto Bukti Laporan') => {
         const items = (photos || [])
@@ -2553,6 +2643,90 @@ function VerificationHistoryPage({ api }) {
                     <h3 className="card-title">🗂️ Riwayat Verifikasi</h3>
                     <span className="tag">Total {total}</span>
                 </div>
+
+                {/* ── Filter Bar ──────────────────────────────────────── */}
+                <div className="vh-filter-bar">
+                    {/* Status filter */}
+                    <div className="vh-filter-group">
+                        <span className="vh-filter-label">Status</span>
+                        <div className="vh-pills">
+                            {[
+                                { value: 'all', label: 'Semua' },
+                                { value: 'verified', label: '✅ Verified' },
+                                { value: 'rejected', label: '❌ Reject' },
+                            ].map((opt) => (
+                                <button
+                                    key={opt.value}
+                                    type="button"
+                                    className={`vh-pill ${statusFilter === opt.value ? 'active' : ''}`}
+                                    onClick={() => applyFilter(setStatusFilter, opt.value)}
+                                >
+                                    {opt.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    {/* Date mode filter */}
+                    <div className="vh-filter-group">
+                        <span className="vh-filter-label">Filter tanggal</span>
+                        <div className="vh-pills">
+                            {[
+                                { value: 'all', label: 'Semua tanggal' },
+                                { value: 'daily', label: 'Hari' },
+                                { value: 'monthly', label: 'Bulan' },
+                                { value: 'yearly', label: 'Tahun' },
+                            ].map((opt) => (
+                                <button
+                                    key={opt.value}
+                                    type="button"
+                                    className={`vh-pill ${dateMode === opt.value ? 'active' : ''}`}
+                                    onClick={() => applyFilter(setDateMode, opt.value)}
+                                >
+                                    {opt.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="vh-filter-actions">
+                        {dateMode === 'daily' && (
+                            <input
+                                type="date"
+                                className="vh-date-input"
+                                value={filterDate}
+                                onChange={(e) => applyFilter(setFilterDate, e.target.value)}
+                            />
+                        )}
+                        {dateMode === 'monthly' && (
+                            <input
+                                type="month"
+                                className="vh-date-input"
+                                value={filterMonth}
+                                onChange={(e) => applyFilter(setFilterMonth, e.target.value)}
+                            />
+                        )}
+                        {dateMode === 'yearly' && (
+                            <select
+                                className="vh-date-input"
+                                value={filterYear}
+                                onChange={(e) => applyFilter(setFilterYear, e.target.value)}
+                            >
+                                {availableYears.map((year) => (
+                                    <option key={year} value={year}>{year}</option>
+                                ))}
+                            </select>
+                        )}
+                        <button type="button" className="vh-clear-btn" onClick={resetFilters}>
+                            Reset
+                        </button>
+                    </div>
+                </div>
+                <div className="vh-filter-summary">
+                    Menampilkan: <strong>{statusText}</strong> | <strong>{dateText}</strong>
+                </div>
+
+                {/* ── List ─────────────────────────────────────────────── */}
                 <div className="history-list">
                     {loading && [1, 2, 3].map((n) => <div key={n} className="skeleton h64" />)}
                     {!loading && rows.map((report) => (
@@ -2585,7 +2759,7 @@ function VerificationHistoryPage({ api }) {
                     {!loading && rows.length === 0 && (
                         <div className="empty-state">
                             <span>📁</span>
-                            <p>Belum ada riwayat verifikasi</p>
+                            <p>Tidak ada data untuk filter yang dipilih</p>
                         </div>
                     )}
                 </div>
@@ -2762,7 +2936,20 @@ function ImagePreviewModal({ open, photos = [], index = 0, title = 'Preview Gamb
                     </button>
                 </div>
                 <div className="image-preview-stage">
-                    <img src={photos[safeIndex]} alt={`Foto bukti ${safeIndex + 1}`} />
+                    <div
+                        key={`bg-${safeIndex}`}
+                        className="image-preview-bg"
+                        style={{ backgroundImage: `url(${photos[safeIndex]})` }}
+                        aria-hidden="true"
+                    />
+                    <figure className="image-preview-frame">
+                        <img
+                            key={`photo-${safeIndex}`}
+                            className="image-preview-photo"
+                            src={photos[safeIndex]}
+                            alt={`Foto bukti ${safeIndex + 1}`}
+                        />
+                    </figure>
                 </div>
                 <div className="image-preview-footer">
                     <button type="button" className="image-preview-nav" onClick={onPrev} disabled={safeIndex <= 0}>

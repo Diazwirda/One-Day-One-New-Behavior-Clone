@@ -81,12 +81,46 @@ class AdminController extends Controller
 
     public function verificationHistory(Request $request)
     {
-        $perPage = min(100, max(1, (int) $request->query('per_page', 10)));
-        $page = max(1, (int) $request->query('page', 1));
+        $perPage  = min(100, max(1, (int) $request->query('per_page', 10)));
+        $page     = max(1, (int) $request->query('page', 1));
+        $status   = $request->query('status', 'all');   // all | verified | rejected
+        $dateMode = $request->query('date_mode', 'all'); // all | daily | monthly | yearly
 
-        return Violation::with(['rule:id,name', 'reporter:id,name,department,photo', 'violator:id,name,department,photo'])
-            ->whereIn('status', ['verified', 'rejected'])
-            ->orderByDesc('updated_at')
+        $query = Violation::with(['rule:id,name', 'reporter:id,name,department,photo', 'violator:id,name,department,photo']);
+
+        // ── Status filter ────────────────────────────────────────────────
+        if ($status === 'verified' || $status === 'rejected') {
+            $query->where('status', $status);
+        } else {
+            $query->whereIn('status', ['verified', 'rejected']);
+        }
+
+        // ── Date filter ──────────────────────────────────────────────────
+        switch ($dateMode) {
+            case 'daily':
+                $date  = $request->query('date', now()->toDateString());
+                $start = Carbon::parse($date)->startOfDay();
+                $end   = Carbon::parse($date)->endOfDay();
+                $query->whereBetween('updated_at', [$start, $end]);
+                break;
+
+            case 'monthly':
+                $month = $request->query('month', now()->format('Y-m'));
+                $dt    = Carbon::createFromFormat('Y-m', $month);
+                $query->whereBetween('updated_at', [$dt->copy()->startOfMonth(), $dt->copy()->endOfMonth()]);
+                break;
+
+            case 'yearly':
+                $year  = (int) $request->query('year', now()->year);
+                $start = Carbon::createFromDate($year, 1, 1)->startOfDay();
+                $end   = Carbon::createFromDate($year, 12, 31)->endOfDay();
+                $query->whereBetween('updated_at', [$start, $end]);
+                break;
+
+            // 'all' → no date filter
+        }
+
+        return $query->orderByDesc('updated_at')
             ->orderByDesc('id')
             ->paginate($perPage, ['*'], 'page', $page);
     }

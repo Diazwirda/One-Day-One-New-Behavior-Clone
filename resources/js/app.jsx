@@ -8,6 +8,7 @@ const DEPARTMENTS = ['all', 'HR', 'Marketing', 'Teknologi dan Produk', 'FAT'];
 const PERIODS = [
     { id: 'daily', label: 'Harian' },
     { id: 'weekly', label: 'Mingguan' },
+    { id: 'monthly', label: 'Bulanan' },
     { id: 'yearly', label: 'Tahunan' },
     { id: 'all-time', label: 'All-time' },
 ];
@@ -683,7 +684,7 @@ function DashboardPage({ api, onOpenSpotting, onToast, isAdmin = false }) {
                 </div>
             )}
 
-            <div className="stat-row">
+            <div className={`stat-row ${isAdmin ? 'stat-row-admin' : ''}`}>
                 {isAdmin ? (
                     <>
                         <StatCard label="Total Karyawan" value={nonAdminCount} emoji="👥" color="blue" />
@@ -1393,6 +1394,7 @@ function SpottingModal({ api, isOpen, onClose, onSubmitted, currentUserId }) {
 function LeaderboardPage({ api }) {
     const [period, setPeriod] = useState('all-time');
     const [department, setDepartment] = useState('all');
+    const [scoreSort, setScoreSort] = useState('desc');
     const [rows, setRows] = useState([]);
     const [selectedLeader, setSelectedLeader] = useState(null);
     const [page, setPage] = useState(1);
@@ -1400,6 +1402,7 @@ function LeaderboardPage({ api }) {
     const [total, setTotal] = useState(0);
     const [loading, setLoading] = useState(true);
     const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+    const [selectedMonthPeriod, setSelectedMonthPeriod] = useState(() => new Date().toISOString().slice(0, 7));
     const [selectedMonth, setSelectedMonth] = useState(() => String(new Date().getMonth() + 1));
     const [selectedYear, setSelectedYear] = useState(() => String(new Date().getFullYear()));
     const [selectedWeek, setSelectedWeek] = useState(() => String(Math.min(5, Math.ceil(new Date().getDate() / 7))));
@@ -1435,12 +1438,13 @@ function LeaderboardPage({ api }) {
 
     useEffect(() => {
         setPage(1);
-    }, [period, department, selectedDate, selectedWeek, selectedMonth, selectedYear]);
+    }, [period, department, scoreSort, selectedDate, selectedWeek, selectedMonth, selectedYear, selectedMonthPeriod]);
 
     useEffect(() => {
         const params = new URLSearchParams({
             period,
             department,
+            sort: scoreSort,
             page: String(page),
             per_page: '10',
         });
@@ -1453,6 +1457,10 @@ function LeaderboardPage({ api }) {
             params.set('week', selectedWeek);
             params.set('month', selectedMonth);
             params.set('year', selectedYear);
+        }
+
+        if (period === 'monthly' && selectedMonthPeriod) {
+            params.set('month', selectedMonthPeriod);
         }
 
         if (period === 'yearly') {
@@ -1476,7 +1484,7 @@ function LeaderboardPage({ api }) {
                 }
             })
             .finally(() => setLoading(false));
-    }, [api, page, period, department, selectedDate, selectedWeek, selectedMonth, selectedYear]);
+    }, [api, page, period, department, scoreSort, selectedDate, selectedWeek, selectedMonth, selectedYear, selectedMonthPeriod]);
     const openLeaderDetail = (user, rank) => setSelectedLeader({ ...user, rank });
     const closeLeaderDetail = () => setSelectedLeader(null);
 
@@ -1487,7 +1495,7 @@ function LeaderboardPage({ api }) {
                     <h3 className="card-title">🏆 Leaderboard</h3>
                     <span className="tag">Total {total}</span>
                 </div>
-                <div className="filter-row">
+                <div className="filter-row leaderboard-filter-row">
                     <select value={period} onChange={(e) => setPeriod(e.target.value)}>
                         {PERIODS.map((opt) => (
                             <option key={opt.id} value={opt.id}>{opt.label}</option>
@@ -1499,10 +1507,19 @@ function LeaderboardPage({ api }) {
                             <option key={dep} value={dep}>{dep}</option>
                         ))}
                     </select>
+                    <select value={scoreSort} onChange={(e) => setScoreSort(e.target.value)}>
+                        <option value="desc">Nilai Terbanyak</option>
+                        <option value="asc">Nilai Tersedikit</option>
+                    </select>
                 </div>
                 {period === 'daily' && (
                     <div className="leaderboard-time-row single">
                         <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} />
+                    </div>
+                )}
+                {period === 'monthly' && (
+                    <div className="leaderboard-time-row single">
+                        <input type="month" value={selectedMonthPeriod} onChange={(e) => setSelectedMonthPeriod(e.target.value)} />
                     </div>
                 )}
                 {period === 'weekly' && (
@@ -2546,31 +2563,6 @@ function VerificationHistoryPage({ api }) {
         return Array.from({ length: 10 }, (_, i) => String(baseYear - i));
     }, [defaultYear]);
 
-    const statusText = useMemo(() => {
-        if (statusFilter === 'verified') return 'Verified';
-        if (statusFilter === 'rejected') return 'Reject';
-        return 'Semua status';
-    }, [statusFilter]);
-
-    const dateText = useMemo(() => {
-        if (dateMode === 'daily' && filterDate) {
-            const parsed = new Date(`${filterDate}T00:00:00`);
-            if (!Number.isNaN(parsed.getTime())) {
-                return `Tanggal ${parsed.toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' })}`;
-            }
-        }
-        if (dateMode === 'monthly' && filterMonth) {
-            const parsed = new Date(`${filterMonth}-01T00:00:00`);
-            if (!Number.isNaN(parsed.getTime())) {
-                return `Bulan ${parsed.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })}`;
-            }
-        }
-        if (dateMode === 'yearly' && filterYear) {
-            return `Tahun ${filterYear}`;
-        }
-        return 'Semua tanggal';
-    }, [dateMode, filterDate, filterMonth, filterYear]);
-
     // Helper: reset to page 1 whenever a filter changes
     const applyFilter = (setter, value) => {
         setter(value);
@@ -2644,88 +2636,52 @@ function VerificationHistoryPage({ api }) {
                     <span className="tag">Total {total}</span>
                 </div>
 
-                {/* ── Filter Bar ──────────────────────────────────────── */}
-                <div className="vh-filter-bar">
-                    {/* Status filter */}
-                    <div className="vh-filter-group">
-                        <span className="vh-filter-label">Status</span>
-                        <div className="vh-pills">
-                            {[
-                                { value: 'all', label: 'Semua' },
-                                { value: 'verified', label: '✅ Verified' },
-                                { value: 'rejected', label: '❌ Reject' },
-                            ].map((opt) => (
-                                <button
-                                    key={opt.value}
-                                    type="button"
-                                    className={`vh-pill ${statusFilter === opt.value ? 'active' : ''}`}
-                                    onClick={() => applyFilter(setStatusFilter, opt.value)}
-                                >
-                                    {opt.label}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    {/* Date mode filter */}
-                    <div className="vh-filter-group">
-                        <span className="vh-filter-label">Filter tanggal</span>
-                        <div className="vh-pills">
-                            {[
-                                { value: 'all', label: 'Semua tanggal' },
-                                { value: 'daily', label: 'Hari' },
-                                { value: 'monthly', label: 'Bulan' },
-                                { value: 'yearly', label: 'Tahun' },
-                            ].map((opt) => (
-                                <button
-                                    key={opt.value}
-                                    type="button"
-                                    className={`vh-pill ${dateMode === opt.value ? 'active' : ''}`}
-                                    onClick={() => applyFilter(setDateMode, opt.value)}
-                                >
-                                    {opt.label}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    <div className="vh-filter-actions">
-                        {dateMode === 'daily' && (
-                            <input
-                                type="date"
-                                className="vh-date-input"
-                                value={filterDate}
-                                onChange={(e) => applyFilter(setFilterDate, e.target.value)}
-                            />
-                        )}
-                        {dateMode === 'monthly' && (
-                            <input
-                                type="month"
-                                className="vh-date-input"
-                                value={filterMonth}
-                                onChange={(e) => applyFilter(setFilterMonth, e.target.value)}
-                            />
-                        )}
-                        {dateMode === 'yearly' && (
-                            <select
-                                className="vh-date-input"
-                                value={filterYear}
-                                onChange={(e) => applyFilter(setFilterYear, e.target.value)}
-                            >
-                                {availableYears.map((year) => (
-                                    <option key={year} value={year}>{year}</option>
-                                ))}
-                            </select>
-                        )}
-                        <button type="button" className="vh-clear-btn" onClick={resetFilters}>
-                            Reset
-                        </button>
-                    </div>
+                <div className="filter-row verification-filter-row">
+                    <select value={statusFilter} onChange={(e) => applyFilter(setStatusFilter, e.target.value)}>
+                        <option value="all">Semua Status</option>
+                        <option value="verified">Verified</option>
+                        <option value="rejected">Reject</option>
+                    </select>
+                    <select value={dateMode} onChange={(e) => applyFilter(setDateMode, e.target.value)}>
+                        <option value="all">Semua Tanggal</option>
+                        <option value="daily">Hari</option>
+                        <option value="monthly">Bulan</option>
+                        <option value="yearly">Tahun</option>
+                    </select>
+                    <button type="button" className="vh-clear-btn" onClick={resetFilters}>
+                        Reset
+                    </button>
                 </div>
-                <div className="vh-filter-summary">
-                    Menampilkan: <strong>{statusText}</strong> | <strong>{dateText}</strong>
-                </div>
-
+                {dateMode === 'daily' && (
+                    <div className="leaderboard-time-row single">
+                        <input
+                            type="date"
+                            value={filterDate}
+                            onChange={(e) => applyFilter(setFilterDate, e.target.value)}
+                        />
+                    </div>
+                )}
+                {dateMode === 'monthly' && (
+                    <div className="leaderboard-time-row single">
+                        <input
+                            type="month"
+                            value={filterMonth}
+                            onChange={(e) => applyFilter(setFilterMonth, e.target.value)}
+                        />
+                    </div>
+                )}
+                {dateMode === 'yearly' && (
+                    <div className="leaderboard-time-row single">
+                        <select
+                            value={filterYear}
+                            onChange={(e) => applyFilter(setFilterYear, e.target.value)}
+                        >
+                            {availableYears.map((year) => (
+                                <option key={year} value={year}>{year}</option>
+                            ))}
+                        </select>
+                    </div>
+                )}
                 {/* ── List ─────────────────────────────────────────────── */}
                 <div className="history-list">
                     {loading && [1, 2, 3].map((n) => <div key={n} className="skeleton h64" />)}

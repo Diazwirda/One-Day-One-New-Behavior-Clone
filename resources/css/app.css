@@ -838,8 +838,12 @@ body {
 ══════════════════════════════════════════════ */
 .stat-row {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     gap: 14px;
+}
+
+.stat-row.stat-row-admin {
+    grid-template-columns: repeat(4, 1fr);
 }
 
 .stat-card {
@@ -1437,6 +1441,18 @@ body {
     gap: 10px;
     grid-template-columns: repeat(2, 1fr);
     padding: 14px 20px 0;
+}
+
+.leaderboard-filter-row {
+    grid-template-columns: repeat(3, 1fr);
+}
+
+.verification-filter-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(140px, 180px);
+}
+
+.verification-filter-row .vh-clear-btn {
+    width: 100%;
 }
 
 .leaderboard-time-row {
@@ -3096,6 +3112,10 @@ button {
         grid-template-columns: repeat(2, 1fr);
     }
 
+    .stat-row.stat-row-admin {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
     .filter-row {
         grid-template-columns: 1fr;
     }
@@ -3127,6 +3147,10 @@ button {
 
 @media (max-width: 540px) {
     .stat-row {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .stat-row.stat-row-admin {
         grid-template-columns: repeat(2, 1fr);
     }
 

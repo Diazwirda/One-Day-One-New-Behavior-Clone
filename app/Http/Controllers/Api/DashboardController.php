@@ -16,6 +16,8 @@ class DashboardController extends Controller
         $department = $request->query('department', 'all');
         $limit = (int) $request->query('limit', 0);
         $perPage = (int) $request->query('per_page', 10);
+        $sort = strtolower((string) $request->query('sort', 'desc'));
+        $sortDirection = $sort === 'asc' ? 'asc' : 'desc';
         if ($perPage < 1) {
             $perPage = 10;
         }
@@ -53,7 +55,7 @@ class DashboardController extends Controller
             DB::raw('COALESCE(SUM(CASE WHEN v.id IS NOT NULL THEN pl.points ELSE 0 END), 0) as total_points'),
         ])
             ->groupBy('users.id', 'users.name', 'users.email', 'users.age', 'users.department', 'users.position', 'users.photo')
-            ->orderByDesc('total_points')
+            ->orderBy('total_points', $sortDirection)
             ->orderBy('users.name');
 
         if ($limit > 0) {

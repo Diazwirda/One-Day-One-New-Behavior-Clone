@@ -44,4 +44,10 @@ return [
         'timeout' => env('SLIMRICH_TIMEOUT', 12),
     ],
 
+    'bunny' => [
+        'api_url' => env('BUNNY_API_URL', ''),
+        'pull_url' => env('BUNNY_PULL_URL', ''),
+        'api_key' => env('BUNNY_API_KEY', ''),
+    ],
+
 ];

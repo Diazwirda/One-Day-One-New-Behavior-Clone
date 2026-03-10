@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\PointLog;
 use App\Models\User;
+use App\Services\BunnyStorageService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -12,6 +13,10 @@ use Illuminate\Support\Facades\Storage;
 
 class ProfileController extends Controller
 {
+    public function __construct(private readonly BunnyStorageService $bunnyStorage)
+    {
+    }
+
     public function show(Request $request)
     {
         $user = $request->user();
@@ -53,7 +58,11 @@ class ProfileController extends Controller
             'photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
         ]);
 
-        $path = $request->file('photo')->store('profiles', 'public');
+        $photoFile = $request->file('photo');
+        $path = $this->bunnyStorage->isEnabled()
+            ? $this->bunnyStorage->upload($photoFile, 'profiles')
+            : $photoFile->store('profiles', 'public');
+
         $request->user()->update(['photo' => $path]);
 
         return response()->json($request->user()->fresh());
@@ -65,11 +74,15 @@ class ProfileController extends Controller
         $currentPhoto = trim((string) ($user->photo ?? ''));
 
         if ($currentPhoto !== '') {
-            $normalized = str_replace('\\', '/', ltrim($currentPhoto, '/'));
-            $normalized = preg_replace('#^(?:public|storage)/#i', '', $normalized) ?? '';
+            if (preg_match('#^https?://#i', $currentPhoto)) {
+                $this->bunnyStorage->deleteByPublicUrl($currentPhoto);
+            } else {
+                $normalized = str_replace('\\', '/', ltrim($currentPhoto, '/'));
+                $normalized = preg_replace('#^(?:public|storage)/#i', '', $normalized) ?? '';
 
-            if ($normalized !== '' && !preg_match('#^https?://#i', $normalized)) {
-                Storage::disk('public')->delete($normalized);
+                if ($normalized !== '') {
+                    Storage::disk('public')->delete($normalized);
+                }
             }
         }
 

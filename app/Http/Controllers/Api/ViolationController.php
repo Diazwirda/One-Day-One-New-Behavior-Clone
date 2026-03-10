@@ -6,12 +6,17 @@ use App\Http\Controllers\Controller;
 use App\Models\PointLog;
 use App\Models\User;
 use App\Models\Violation;
+use App\Services\BunnyStorageService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class ViolationController extends Controller
 {
+    public function __construct(private readonly BunnyStorageService $bunnyStorage)
+    {
+    }
+
     public function users()
     {
         return User::where('role', '!=', 'admin')
@@ -54,7 +59,9 @@ class ViolationController extends Controller
         $photoPaths = [];
         if ($request->hasFile('photos')) {
             foreach ($request->file('photos') as $photo) {
-                $photoPaths[] = $photo->store('violations', 'public');
+                $photoPaths[] = $this->bunnyStorage->isEnabled()
+                    ? $this->bunnyStorage->upload($photo, 'violations')
+                    : $photo->store('violations', 'public');
             }
         }
 

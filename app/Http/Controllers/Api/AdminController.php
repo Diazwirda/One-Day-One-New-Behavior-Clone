@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\PointLog;
+use App\Models\Rule as RuleModel;
 use App\Models\User;
 use App\Models\Violation;
 use Carbon\Carbon;
@@ -12,6 +14,9 @@ use Illuminate\Validation\Rule;
 
 class AdminController extends Controller
 {
+    private const MANUAL_POINT_RULE_NAME = '[SYSTEM] Penyesuaian Poin Manual';
+    private const MANUAL_POINT_RULE_DESCRIPTION = 'Poin ditambahkan ke admin';
+
     public function users(Request $request)
     {
         $query = DB::table('users')
@@ -69,6 +74,68 @@ class AdminController extends Controller
         $user->update($validated);
 
         return response()->json($user);
+    }
+
+    public function addPoints(Request $request, User $user)
+    {
+        $validated = $request->validate([
+            'points' => ['required', 'integer', 'between:-100,100', 'not_in:0'],
+            'note' => ['nullable', 'string', 'max:500'],
+        ], [
+            'points.not_in' => 'Nilai poin tidak boleh 0.',
+        ]);
+
+        if ($user->role === 'admin') {
+            return response()->json([
+                'message' => 'Poin manual hanya bisa ditambahkan ke user non-admin.',
+            ], 422);
+        }
+
+        $targetUserId = (int) $user->id;
+        $createdViolation = null;
+        $createdPointLog = null;
+
+        DB::transaction(function () use ($request, $validated, $targetUserId, &$createdViolation, &$createdPointLog) {
+            $systemRule = RuleModel::query()->updateOrCreate(
+                ['name' => self::MANUAL_POINT_RULE_NAME],
+                [
+                    'category' => 'System',
+                    'description' => self::MANUAL_POINT_RULE_DESCRIPTION,
+                    'admin_only' => true,
+                ]
+            );
+
+            $createdViolation = Violation::query()->create([
+                'rule_id' => $systemRule->id,
+                'reporter_id' => $request->user()->id,
+                'violator_id' => $targetUserId,
+                'description' => $validated['note'] ?? 'Input poin manual oleh admin.',
+                'photos' => [],
+                'status' => 'verified',
+                'incident_at' => now(),
+            ]);
+
+            $createdPointLog = PointLog::query()->create([
+                'user_id' => $targetUserId,
+                'violation_id' => $createdViolation->id,
+                'points' => (int) $validated['points'],
+            ]);
+
+            $this->syncUserPoints([$targetUserId]);
+        });
+
+        $latestPoints = (int) DB::table('users')->where('id', $targetUserId)->value('points');
+
+        return response()->json([
+            'message' => 'Poin manual berhasil ditambahkan.',
+            'data' => [
+                'user_id' => $targetUserId,
+                'points_added' => (int) $createdPointLog->points,
+                'current_points' => $latestPoints,
+                'log_id' => $createdPointLog->id,
+                'violation_id' => $createdViolation->id,
+            ],
+        ], 201);
     }
 
     public function pendingReports()
@@ -269,5 +336,27 @@ class AdminController extends Controller
             'Content-Disposition' => "attachment; filename=\"{$filename}\"",
             'Cache-Control'       => 'no-cache, no-store',
         ]);
+    }
+
+    private function syncUserPoints(array $userIds): void
+    {
+        $userIds = array_values(array_unique(array_filter($userIds)));
+        if (empty($userIds)) {
+            return;
+        }
+
+        $totals = PointLog::query()
+            ->selectRaw('points_log.user_id, COALESCE(SUM(points_log.points), 0) as total_points')
+            ->join('violations', 'violations.id', '=', 'points_log.violation_id')
+            ->where('violations.status', 'verified')
+            ->whereIn('points_log.user_id', $userIds)
+            ->groupBy('points_log.user_id')
+            ->pluck('total_points', 'user_id');
+
+        foreach ($userIds as $userId) {
+            User::whereKey($userId)->update([
+                'points' => (int) ($totals[$userId] ?? 0),
+            ]);
+        }
     }
 }

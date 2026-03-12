@@ -2005,6 +2005,14 @@ function AdminPage({ api, onToast }) {
     const [editingRuleId, setEditingRuleId] = useState(null);
     const ruleFormRef = useRef(null);
     const ruleNameInputRef = useRef(null);
+    const [pointTargetUsers, setPointTargetUsers] = useState([]);
+    const [pointTargetLoading, setPointTargetLoading] = useState(true);
+    const [manualPointSubmitting, setManualPointSubmitting] = useState(false);
+    const [manualPointForm, setManualPointForm] = useState({
+        userId: '',
+        points: '',
+        note: '',
+    });
 
     /* â”€â”€ Report Download State â”€â”€ */
     const [reportPeriod, setReportPeriod] = useState('monthly');
@@ -2106,6 +2114,37 @@ function AdminPage({ api, onToast }) {
     useEffect(() => {
         loadUsers(usersPage);
     }, [api, usersPage]);
+
+    useEffect(() => {
+        let active = true;
+        setPointTargetLoading(true);
+
+        api.get('/users')
+            .then((res) => {
+                if (!active) return;
+                const items = Array.isArray(res.data) ? res.data : [];
+                setPointTargetUsers(items);
+
+                setManualPointForm((prev) => {
+                    if (prev.userId) return prev;
+                    return {
+                        ...prev,
+                        userId: items[0]?.id ? String(items[0].id) : '',
+                    };
+                });
+            })
+            .catch(() => {
+                if (!active) return;
+                setPointTargetUsers([]);
+            })
+            .finally(() => {
+                if (active) setPointTargetLoading(false);
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [api]);
 
     useEffect(() => {
         loadRules(rulesPage);
@@ -2266,8 +2305,103 @@ function AdminPage({ api, onToast }) {
         }
     };
 
+    const submitManualPoint = async (event) => {
+        event.preventDefault();
+        if (manualPointSubmitting) return;
+
+        const userId = Number(manualPointForm.userId);
+        const points = Number(manualPointForm.points);
+        const note = manualPointForm.note.trim();
+
+        if (!userId) {
+            onToast('Pilih user dulu', 'error');
+            return;
+        }
+
+        if (!Number.isInteger(points) || points === 0) {
+            onToast('Poin harus angka bulat dan tidak boleh 0', 'error');
+            return;
+        }
+
+        setManualPointSubmitting(true);
+        try {
+            await api.post(`/admin/users/${userId}/points`, {
+                points,
+                note: note || null,
+            });
+
+            setManualPointForm((prev) => ({
+                ...prev,
+                points: '',
+                note: '',
+            }));
+            onToast('Poin manual berhasil ditambahkan');
+            await loadUsers(usersPage);
+        } catch (error) {
+            onToast(error?.response?.data?.message || 'Gagal menambahkan poin manual', 'error');
+        } finally {
+            setManualPointSubmitting(false);
+        }
+    };
+
     return (
         <div className="page-grid">
+            <div className="card">
+                <div className="card-header">
+                    <h3 className="card-title">➕ Input Poin Manual</h3>
+                    <span className="tag">Admin Only</span>
+                </div>
+                <form className="spot-form" onSubmit={submitManualPoint}>
+                    <div className="report-filter-row">
+                        <div className="field-group">
+                            <label>User Tujuan</label>
+                            <select
+                                value={manualPointForm.userId}
+                                onChange={(e) => setManualPointForm({ ...manualPointForm, userId: e.target.value })}
+                                disabled={pointTargetLoading || manualPointSubmitting}
+                                required
+                            >
+                                {pointTargetUsers.length === 0 && <option value="">Belum ada user</option>}
+                                {pointTargetUsers.map((u) => (
+                                    <option key={u.id} value={u.id}>
+                                        {u.name} ({u.department || '-'})
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <div className="field-group">
+                            <label>Jumlah Poin (+/-)</label>
+                            <input
+                                type="number"
+                                value={manualPointForm.points}
+                                onChange={(e) => setManualPointForm({ ...manualPointForm, points: e.target.value })}
+                                placeholder="Contoh: 5 atau -2"
+                                min="-100"
+                                max="100"
+                                step="1"
+                                disabled={manualPointSubmitting}
+                            />
+                        </div>
+                    </div>
+                    <div className="field-group">
+                        <label>Catatan (opsional)</label>
+                        <textarea
+                            placeholder="Contoh: Akumulasi poin sebelum aplikasi berjalan"
+                            value={manualPointForm.note}
+                            onChange={(e) => setManualPointForm({ ...manualPointForm, note: e.target.value })}
+                            disabled={manualPointSubmitting}
+                        />
+                    </div>
+                    <button
+                        type="submit"
+                        className="primary-btn"
+                        disabled={manualPointSubmitting || pointTargetUsers.length === 0}
+                    >
+                        {manualPointSubmitting ? 'Menyimpan...' : 'Simpan Poin Manual'}
+                    </button>
+                </form>
+            </div>
+
             {/* User Management */}
             <div className="card">
                 <div className="card-header">

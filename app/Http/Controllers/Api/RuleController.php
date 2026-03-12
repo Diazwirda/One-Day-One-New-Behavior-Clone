@@ -13,6 +13,11 @@ class RuleController extends Controller
         $this->purgeExpiredDeletedRules();
 
         $query = Rule::orderBy('id');
+        $user = $request->user();
+
+        if (!$user || $user->role !== 'admin') {
+            $query->where('admin_only', false);
+        }
 
         if ($request->boolean('paginate')) {
             $perPage = min(100, max(1, (int) $request->query('per_page', 10)));
@@ -32,6 +37,7 @@ class RuleController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'category' => ['nullable', 'string', 'max:120'],
+            'admin_only' => ['sometimes', 'boolean'],
         ]);
 
         return response()->json(Rule::create($validated), 201);
@@ -45,6 +51,7 @@ class RuleController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'category' => ['nullable', 'string', 'max:120'],
+            'admin_only' => ['sometimes', 'boolean'],
         ]);
 
         $rule->update($validated);
@@ -116,6 +123,7 @@ class RuleController extends Controller
             'name' => $rule->name,
             'description' => $rule->description,
             'category' => $rule->category,
+            'admin_only' => (bool) $rule->admin_only,
             'deleted_at' => $rule->deleted_at,
             'days_left' => $daysLeft,
             'purge_at' => $rule->deleted_at->copy()->addDays(30),

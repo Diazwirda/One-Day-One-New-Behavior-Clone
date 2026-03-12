@@ -15,7 +15,15 @@ class Rule extends Model
         'name',
         'description',
         'category',
+        'admin_only',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'admin_only' => 'boolean',
+        ];
+    }
 
     public function violations(): HasMany
     {

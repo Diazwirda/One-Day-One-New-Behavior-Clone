@@ -1844,6 +1844,10 @@ button {
     animation: slideUp 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
+.reject-reason-modal {
+    width: min(560px, 100%);
+}
+
 @keyframes slideUp {
     from {
         opacity: 0;
@@ -2232,6 +2236,47 @@ button {
     font-size: 13px;
     color: var(--body);
     line-height: 1.5;
+}
+
+.reject-reason-body {
+    display: grid;
+    gap: 16px;
+    padding: 18px 20px 20px;
+}
+
+.reject-reason-summary {
+    display: grid;
+    gap: 4px;
+    padding: 14px;
+    border-radius: 14px;
+    background: #f8fafc;
+    border: 1px solid var(--line);
+}
+
+.reject-reason-summary strong {
+    color: var(--ink);
+}
+
+.reject-reason-summary small {
+    color: var(--muted);
+}
+
+.reject-reason-actions {
+    justify-content: flex-end;
+}
+
+.reject-reason-note {
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px solid #fecaca;
+    background: #fff1f2;
+    color: #9f1239;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.reject-reason-note strong {
+    color: #881337;
 }
 
 .history-pagination {

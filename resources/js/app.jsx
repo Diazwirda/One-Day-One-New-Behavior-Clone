@@ -242,6 +242,58 @@ function PaginationControls({ page, lastPage, onPageChange }) {
     );
 }
 
+function RejectReasonModal({
+    open,
+    report,
+    reason,
+    onReasonChange,
+    onClose,
+    onSubmit,
+    submitting = false,
+}) {
+    if (!open || !report) return null;
+
+    return (
+        <div className="modal-overlay" onClick={onClose}>
+            <div className="modal-card reject-reason-modal" onClick={(event) => event.stopPropagation()}>
+                <div className="modal-header">
+                    <div className="modal-header-title">Alasan Reject Laporan</div>
+                    <button type="button" className="modal-close-btn" onClick={onClose} disabled={submitting}>
+                        <IconClose />
+                    </button>
+                </div>
+                <div className="reject-reason-body">
+                    <div className="reject-reason-summary">
+                        <strong>{report.rule?.name || 'Laporan'}</strong>
+                        <small>
+                            {report.reporter?.name || '-'} {'->'} {report.violator?.name || '-'}
+                        </small>
+                    </div>
+                    <div className="field-group">
+                        <label htmlFor="reject-reason-input">Keterangan reject</label>
+                        <textarea
+                            id="reject-reason-input"
+                            rows="5"
+                            value={reason}
+                            onChange={(event) => onReasonChange(event.target.value)}
+                            placeholder="Tulis alasan kenapa laporan ini ditolak"
+                            disabled={submitting}
+                        />
+                    </div>
+                    <div className="report-actions reject-reason-actions">
+                        <button type="button" className="reject-btn" onClick={onClose} disabled={submitting}>
+                            Batal
+                        </button>
+                        <button type="button" className="verify-btn" onClick={onSubmit} disabled={submitting}>
+                            {submitting ? 'Memproses...' : 'Simpan & Reject'}
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}
+
 function Avatar({ user, size = 42 }) {
     return (
         <div className="avatar" style={{ width: size, height: size, fontSize: size * 0.38 }}>
@@ -580,6 +632,8 @@ function DashboardPage({ api, onOpenSpotting, onToast, isAdmin = false }) {
     const [pendingPage, setPendingPage] = useState(1);
     const PENDING_PAGE_SIZE = 5;
     const [statusUpdatingId, setStatusUpdatingId] = useState(null);
+    const [rejectingReport, setRejectingReport] = useState(null);
+    const [rejectReason, setRejectReason] = useState('');
     const [adminUsers, setAdminUsers] = useState([]);
     const [rules, setRules] = useState([]);
     const [photoViewer, setPhotoViewer] = useState({ open: false, photos: [], index: 0, title: '' });
@@ -607,12 +661,23 @@ function DashboardPage({ api, onOpenSpotting, onToast, isAdmin = false }) {
     const nonAdminCount = adminUsers.filter((u) => u.role !== 'admin').length;
     const adminCount = adminUsers.filter((u) => u.role === 'admin').length;
 
-    const updatePendingStatus = async (id, status) => {
+    const closeRejectModal = () => {
+        if (statusUpdatingId) return;
+        setRejectingReport(null);
+        setRejectReason('');
+    };
+
+    const updatePendingStatus = async (id, status, reason = null) => {
         if (statusUpdatingId === id) return;
 
         setStatusUpdatingId(id);
         try {
-            await api.patch(`/admin/violations/${id}/status`, { status });
+            const payload = { status };
+            if (status === 'rejected') {
+                payload.reject_reason = reason;
+            }
+
+            await api.patch(`/admin/violations/${id}/status`, payload);
             setPending((prev) => {
                 const updated = prev.filter((report) => report.id !== id);
                 // Reset to page 1 if current page becomes empty after removal
@@ -625,11 +690,23 @@ function DashboardPage({ api, onOpenSpotting, onToast, isAdmin = false }) {
             // Refresh dependent admin cards without blocking button UX.
             api.get('/dashboard/leaderboard?period=all-time&limit=3').then((res) => setTopThree(res.data));
             api.get('/admin/users').then((res) => setAdminUsers(res.data));
+            closeRejectModal();
         } catch (error) {
             onToast?.(error?.response?.data?.message || 'Gagal memproses laporan. Coba lagi.', 'error');
         } finally {
             setStatusUpdatingId(null);
         }
+    };
+
+    const submitRejectReport = () => {
+        const trimmedReason = rejectReason.trim();
+        if (!rejectingReport) return;
+        if (!trimmedReason) {
+            onToast?.('Alasan reject wajib diisi', 'error');
+            return;
+        }
+
+        updatePendingStatus(rejectingReport.id, 'rejected', trimmedReason);
     };
 
     const openPhotoViewer = (photos, startIndex = 0, title = 'Foto Bukti Laporan') => {
@@ -759,7 +836,10 @@ function DashboardPage({ api, onOpenSpotting, onToast, isAdmin = false }) {
                                         <button
                                             type="button"
                                             className="reject-btn"
-                                            onClick={() => updatePendingStatus(report.id, 'rejected')}
+                                            onClick={() => {
+                                                setRejectingReport(report);
+                                                setRejectReason('');
+                                            }}
                                             disabled={statusUpdatingId === report.id}
                                         >
                                             {statusUpdatingId === report.id ? 'Memproses...' : 'Reject'}
@@ -817,6 +897,15 @@ function DashboardPage({ api, onOpenSpotting, onToast, isAdmin = false }) {
                 open={!!selectedLeader}
                 user={selectedLeader}
                 onClose={closeLeaderDetail}
+            />
+            <RejectReasonModal
+                open={Boolean(rejectingReport)}
+                report={rejectingReport}
+                reason={rejectReason}
+                onReasonChange={setRejectReason}
+                onClose={closeRejectModal}
+                onSubmit={submitRejectReport}
+                submitting={Boolean(rejectingReport && statusUpdatingId === rejectingReport.id)}
             />
         </div>
     );
@@ -1895,6 +1984,11 @@ function ProfilePage({ api, onUserUpdate, onToast }) {
                                         {record.violator?.name} - {new Date(record.incident_at).toLocaleString()}
                                     </small>
                                     {record.description && <p className="history-desc">{record.description}</p>}
+                                    {statusKey === 'rejected' && record.reject_reason && (
+                                        <div className="reject-reason-note">
+                                            <strong>Alasan reject:</strong> {record.reject_reason}
+                                        </div>
+                                    )}
                                     {record.photos && record.photos.length > 0 && (
                                         <div className="report-photos">
                                             {record.photos.map((p, i) => (
@@ -2829,6 +2923,11 @@ function VerificationHistoryPage({ api }) {
                                 {report.reporter?.name || '-'} {'->'} {report.violator?.name || '-'} | Diproses {new Date(report.updated_at).toLocaleString('id-ID')}
                             </small>
                             {report.description && <p className="history-desc">{report.description}</p>}
+                            {report.status === 'rejected' && report.reject_reason && (
+                                <div className="reject-reason-note">
+                                    <strong>Alasan reject:</strong> {report.reject_reason}
+                                </div>
+                            )}
                             {report.photos && report.photos.length > 0 && (
                                 <div className="report-photos">
                                     {report.photos.map((p, i) => (

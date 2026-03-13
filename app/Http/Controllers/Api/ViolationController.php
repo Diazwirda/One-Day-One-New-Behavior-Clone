@@ -83,14 +83,28 @@ class ViolationController extends Controller
     {
         $validated = $request->validate([
             'status' => ['required', Rule::in(['verified', 'rejected'])],
+            'reject_reason' => [
+                Rule::requiredIf(fn () => $request->input('status') === 'rejected'),
+                'nullable',
+                'string',
+                'max:1000',
+            ],
+        ], [
+            'reject_reason.required' => 'Alasan reject wajib diisi saat laporan ditolak.',
         ]);
 
         $currentStatus = $violation->status;
         $nextStatus = $validated['status'];
+        $rejectReason = $nextStatus === 'rejected'
+            ? trim((string) ($validated['reject_reason'] ?? ''))
+            : null;
 
-        if ($currentStatus !== $nextStatus) {
-            DB::transaction(function () use ($violation, $nextStatus) {
-                $violation->update(['status' => $nextStatus]);
+        if ($currentStatus !== $nextStatus || $violation->reject_reason !== $rejectReason) {
+            DB::transaction(function () use ($violation, $nextStatus, $rejectReason) {
+                $violation->update([
+                    'status' => $nextStatus,
+                    'reject_reason' => $rejectReason,
+                ]);
 
                 // Reset logs for this report to avoid duplicate/legacy point records.
                 PointLog::where('violation_id', $violation->id)->delete();

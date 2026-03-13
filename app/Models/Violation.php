@@ -18,6 +18,7 @@ class Violation extends Model
         'description',
         'photos',
         'status',
+        'reject_reason',
         'incident_at',
     ];
 
@@ -49,4 +50,3 @@ class Violation extends Model
         return $this->hasMany(PointLog::class);
     }
 }
-

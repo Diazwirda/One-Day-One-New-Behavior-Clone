@@ -15,6 +15,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'jwt.auth' => \App\Http\Middleware\JwtAuthMiddleware::class,
             'admin.only' => \App\Http\Middleware\AdminOnlyMiddleware::class,
+            'room.member' => \App\Http\Middleware\EnsureRoomMember::class,
+            'room.admin' => \App\Http\Middleware\EnsureRoomAdmin::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -13,6 +13,7 @@ class DashboardController extends Controller
 {
     public function leaderboard(Request $request)
     {
+        $roomId = $this->roomId($request);
         $department = $request->query('department', 'all');
         $limit = (int) $request->query('limit', 0);
         $perPage = (int) $request->query('per_page', 10);
@@ -28,16 +29,21 @@ class DashboardController extends Controller
         [$start, $end] = $this->periodRange($request);
 
         $query = DB::table('users')
-            ->where('users.role', '!=', 'admin')
+            ->join('room_members as rm', function ($join) use ($roomId) {
+                $join->on('users.id', '=', 'rm.user_id')
+                    ->where('rm.room_id', '=', $roomId)
+                    ->where('rm.role', '!=', 'admin');
+            })
             ->leftJoin('points_log as pl', function ($join) use ($start, $end) {
                 $join->on('users.id', '=', 'pl.user_id');
                 if ($start && $end) {
                     $join->whereBetween('pl.created_at', [$start, $end]);
                 }
             })
-            ->leftJoin('violations as v', function ($join) {
+            ->leftJoin('violations as v', function ($join) use ($roomId) {
                 $join->on('pl.violation_id', '=', 'v.id')
-                    ->where('v.status', '=', 'verified');
+                    ->where('v.status', '=', 'verified')
+                    ->where('v.room_id', '=', $roomId);
             });
 
         if ($department !== 'all') {
@@ -78,13 +84,23 @@ class DashboardController extends Controller
 
     public function stats()
     {
+        $roomId = $this->roomId(request());
+
         return response()->json([
-            'reports_today' => Violation::whereDate('created_at', now()->toDateString())->count(),
-            'reports_this_week' => Violation::whereBetween('created_at', [now()->startOfWeek(), now()->endOfWeek()])->count(),
-            'total_violation' => Violation::count(),
-            'total_points_log' => PointLog::count(),
+            'reports_today' => Violation::where('room_id', $roomId)->whereDate('created_at', now()->toDateString())->count(),
+            'reports_this_week' => Violation::where('room_id', $roomId)->whereBetween('created_at', [now()->startOfWeek(), now()->endOfWeek()])->count(),
+            'total_violation' => Violation::where('room_id', $roomId)->count(),
+            'total_points_log' => PointLog::query()
+                ->join('violations', 'violations.id', '=', 'points_log.violation_id')
+                ->where('violations.room_id', $roomId)
+                ->count(),
             'departments' => ['HR', 'Marketing', 'Teknologi dan Produk', 'FAT'],
         ]);
+    }
+
+    private function roomId(Request $request): int
+    {
+        return (int) $request->attributes->get('room')->id;
     }
 
     private function periodRange(Request $request): array

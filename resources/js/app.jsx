@@ -1,6 +1,7 @@
 ﻿import './bootstrap';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { BrowserRouter, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 
 const API = '/api';
@@ -119,6 +120,28 @@ const IconHistory = () => (
         <path d="M8 8h8" />
         <path d="M8 12h8" />
         <path d="M8 16h5" />
+    </svg>
+);
+const IconRoom = () => (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
+        <path d="M8 5V3" />
+        <path d="M16 5V3" />
+        <path d="M3 10h18" />
+        <path d="M8 14h3" />
+    </svg>
+);
+const IconPlus = () => (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 5v14" />
+        <path d="M5 12h14" />
+    </svg>
+);
+const IconMore = () => (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <circle cx="5" cy="12" r="1.8" />
+        <circle cx="12" cy="12" r="1.8" />
+        <circle cx="19" cy="12" r="1.8" />
     </svg>
 );
 
@@ -331,44 +354,172 @@ function useCounter(target) {
     return value;
 }
 
+function parseRoomRoute(pathname) {
+    const match = pathname.match(/^\/room\/(\d+)\/([^/]+)\/?$/);
+    if (!match) return null;
+
+    return {
+        roomId: Number(match[1]),
+        section: match[2],
+    };
+}
+
+function buildRoomPath(roomId, section = 'dashboard') {
+    return `/room/${roomId}/${section}`;
+}
+
+function LoadingScreen() {
+    return (
+        <div className="auth-shell">
+            <div className="auth-bg-circle auth-bg-1" />
+            <div className="auth-bg-circle auth-bg-2" />
+            <div className="auth-card">
+                <h2 className="auth-title">Memuat aplikasi...</h2>
+                <p className="auth-sub">Menyiapkan sesi dan daftar room Anda.</p>
+                <div className="skeleton h64" />
+            </div>
+        </div>
+    );
+}
+
 /* ————————————————————————————————————————————————————————————
     APP ROOT
 ———————————————————————————————————————————————————————————— */
 function App() {
+    return (
+        <BrowserRouter>
+            <AppShell />
+        </BrowserRouter>
+    );
+}
+
+function AppShell() {
+    const location = useLocation();
+    const navigate = useNavigate();
+    const roomRoute = useMemo(() => parseRoomRoute(location.pathname), [location.pathname]);
     const [token, setToken] = useState(localStorage.getItem('odor_token'));
     const [user, setUser] = useState(null);
+    const [rooms, setRooms] = useState([]);
+    const [roomsLoading, setRoomsLoading] = useState(false);
+    const [authLoading, setAuthLoading] = useState(Boolean(localStorage.getItem('odor_token')));
+    const [activeRoomId, setActiveRoomId] = useState(() => Number(localStorage.getItem('odor_room_id')) || null);
     const [tab, setTab] = useState('dashboard');
+    const [inRoomExperience, setInRoomExperience] = useState(false);
     const [toast, setToast] = useState({ msg: '', type: 'success' });
     const [spottingOpen, setSpottingOpen] = useState(false);
     const [mobileProfileOpen, setMobileProfileOpen] = useState(false);
+    const [roomActionOpen, setRoomActionOpen] = useState(false);
+    const [roomActionModal, setRoomActionModal] = useState(null);
     const mobileProfileRef = useRef(null);
+    const roomActionRef = useRef(null);
 
     const api = useMemo(() => {
         const instance = axios.create({ baseURL: API });
         instance.interceptors.request.use((config) => {
             if (token) config.headers.Authorization = `Bearer ${token}`;
+            if (activeRoomId) config.headers['X-Room-Id'] = activeRoomId;
             return config;
         });
         return instance;
-    }, [token]);
+    }, [token, activeRoomId]);
 
     useEffect(() => {
-        if (!token) return;
-        api.get('/auth/me')
-            .then((res) => setUser(res.data))
+        if (!token) {
+            setAuthLoading(false);
+            return;
+        }
+        let active = true;
+        setAuthLoading(true);
+        setRoomsLoading(true);
+
+        Promise.all([
+            api.get('/auth/me'),
+            api.get('/rooms'),
+        ])
+            .then(([userRes, roomsRes]) => {
+                if (!active) return;
+
+                const nextRooms = Array.isArray(roomsRes.data) ? roomsRes.data : [];
+                const persistedRoomId = Number(localStorage.getItem('odor_room_id')) || null;
+                const resolvedRoom = nextRooms.find((room) => room.id === activeRoomId)
+                    || nextRooms.find((room) => room.id === persistedRoomId)
+                    || nextRooms[0]
+                    || null;
+
+                setUser(userRes.data);
+                setRooms(nextRooms);
+                setActiveRoomId(resolvedRoom?.id || null);
+                if (resolvedRoom?.id) {
+                    localStorage.setItem('odor_room_id', String(resolvedRoom.id));
+                } else {
+                    localStorage.removeItem('odor_room_id');
+                    setInRoomExperience(false);
+                }
+            })
             .catch(() => {
                 localStorage.removeItem('odor_token');
+                localStorage.removeItem('odor_room_id');
                 setToken(null);
                 setUser(null);
+                setRooms([]);
+                setActiveRoomId(null);
+                setInRoomExperience(false);
+            })
+            .finally(() => {
+                if (active) {
+                    setRoomsLoading(false);
+                    setAuthLoading(false);
+                }
             });
-    }, [token]);
+
+        return () => {
+            active = false;
+        };
+    }, [token, api]);
 
     const showToast = (msg, type = 'success') => setToast({ msg, type });
+    const applyRooms = (nextRooms, preferredRoomId = null) => {
+        const safeRooms = Array.isArray(nextRooms) ? nextRooms : [];
+        const resolvedRoom = safeRooms.find((room) => room.id === preferredRoomId)
+            || safeRooms.find((room) => room.id === activeRoomId)
+            || safeRooms[0]
+            || null;
+
+        setRooms(safeRooms);
+        setActiveRoomId(resolvedRoom?.id || null);
+
+        if (resolvedRoom?.id) {
+            localStorage.setItem('odor_room_id', String(resolvedRoom.id));
+        } else {
+            localStorage.removeItem('odor_room_id');
+        }
+    };
+
+    const reloadRooms = async (preferredRoomId = null) => {
+        const { data } = await api.get('/rooms');
+        applyRooms(data, preferredRoomId);
+        return Array.isArray(data) ? data : [];
+    };
+
+    const activateRoom = (room) => {
+        const roomId = Number(room?.id || 0);
+        if (!roomId) return;
+        setActiveRoomId(roomId);
+        localStorage.setItem('odor_room_id', String(roomId));
+    };
+
     const handleLogout = () => {
         setMobileProfileOpen(false);
+        setRoomActionOpen(false);
+        setRoomActionModal(null);
         localStorage.removeItem('odor_token');
+        localStorage.removeItem('odor_room_id');
         setToken(null);
         setUser(null);
+        setRooms([]);
+        setActiveRoomId(null);
+        setInRoomExperience(false);
+        navigate('/login', { replace: true });
     };
 
     useEffect(() => {
@@ -379,7 +530,76 @@ function App() {
 
     useEffect(() => {
         setMobileProfileOpen(false);
-    }, [tab]);
+    }, [location.pathname]);
+
+    useEffect(() => {
+        setRoomActionOpen(false);
+    }, [location.pathname]);
+
+    useEffect(() => {
+        if (!roomsLoading && !activeRoomId) {
+            setInRoomExperience(false);
+        }
+    }, [roomsLoading, activeRoomId]);
+
+    useEffect(() => {
+        if (location.pathname === '/rooms') {
+            setInRoomExperience(false);
+            return;
+        }
+
+        if (location.pathname === '/login') {
+            return;
+        }
+
+        const parsed = parseRoomRoute(location.pathname);
+        if (!parsed) {
+            return;
+        }
+
+        setActiveRoomId(parsed.roomId);
+        setTab(parsed.section);
+        setInRoomExperience(true);
+    }, [location.pathname]);
+
+    useEffect(() => {
+        if (authLoading) return;
+
+        if (!token) {
+            return;
+        }
+
+        if (location.pathname === '/login') {
+            navigate('/rooms', { replace: true });
+            return;
+        }
+
+        if (location.pathname === '/') {
+            navigate('/rooms', { replace: true });
+            return;
+        }
+
+        const parsed = parseRoomRoute(location.pathname);
+        if (!parsed && location.pathname !== '/rooms') {
+            navigate('/rooms', { replace: true });
+            return;
+        }
+
+        if (!parsed || roomsLoading) {
+            return;
+        }
+
+        const targetRoom = rooms.find((room) => room.id === parsed.roomId);
+        if (!targetRoom) {
+            navigate('/rooms', { replace: true });
+            return;
+        }
+
+        const allowedSections = ['dashboard', 'leaderboard', 'profile', ...(targetRoom?.can_manage ? ['admin', 'verification-history'] : [])];
+        if (!allowedSections.includes(parsed.section)) {
+            navigate(buildRoomPath(parsed.roomId, 'dashboard'), { replace: true });
+        }
+    }, [authLoading, token, user, rooms, roomsLoading, location.pathname, navigate]);
 
     useEffect(() => {
         if (!mobileProfileOpen) return undefined;
@@ -404,76 +624,170 @@ function App() {
         };
     }, [mobileProfileOpen]);
 
-    if (!token || !user) {
+    useEffect(() => {
+        if (!roomActionOpen) return undefined;
+
+        const onPointerDown = (event) => {
+            if (roomActionRef.current && !roomActionRef.current.contains(event.target)) {
+                setRoomActionOpen(false);
+            }
+        };
+        const onKeyDown = (event) => {
+            if (event.key === 'Escape') setRoomActionOpen(false);
+        };
+
+        document.addEventListener('mousedown', onPointerDown);
+        document.addEventListener('touchstart', onPointerDown);
+        document.addEventListener('keydown', onKeyDown);
+
+        return () => {
+            document.removeEventListener('mousedown', onPointerDown);
+            document.removeEventListener('touchstart', onPointerDown);
+            document.removeEventListener('keydown', onKeyDown);
+        };
+    }, [roomActionOpen]);
+
+    if (authLoading && token) {
+        return <LoadingScreen />;
+    }
+
+    if (!token) {
+        if (location.pathname !== '/login') {
+            return <Navigate to="/login" replace />;
+        }
+
         return (
             <AuthScreen
                 onAuth={(payload) => {
                     localStorage.setItem('odor_token', payload.token);
                     setToken(payload.token);
                     setUser(payload.user);
+                    setInRoomExperience(false);
                     showToast('Selamat datang, ' + payload.user.name + '!');
+                    navigate('/rooms', { replace: true });
                 }}
             />
         );
     }
 
-    const navItems = [
-        { id: 'dashboard', label: 'Beranda', icon: <IconHome /> },
-        { id: 'leaderboard', label: 'Leaderboard', icon: <IconTrophy /> },
-        { id: 'profile', label: 'Profil', icon: <IconUser /> },
-        ...(user.role === 'admin'
-            ? [
-                { id: 'admin', label: 'Admin', icon: <IconAdmin /> },
-                { id: 'verification-history', label: 'Riwayat Verifikasi', icon: <IconHistory /> },
-            ]
-            : []),
-    ];
-    const isAdmin = user.role === 'admin';
+    if (!user) {
+        return <LoadingScreen />;
+    }
+
+    const activeRoom = rooms.find((room) => room.id === activeRoomId) || null;
+    const canCreateRoom = user.role === 'admin';
+    const canManageRoom = Boolean(activeRoom?.can_manage);
+    const navItems = activeRoom && inRoomExperience
+        ? [
+            { id: 'dashboard', label: 'Beranda', icon: <IconHome /> },
+            { id: 'leaderboard', label: 'Leaderboard', icon: <IconTrophy /> },
+            { id: 'profile', label: 'Profil', icon: <IconUser /> },
+            ...(canManageRoom
+                ? [
+                    { id: 'admin', label: 'Admin', icon: <IconAdmin /> },
+                    { id: 'verification-history', label: 'Riwayat Verifikasi', icon: <IconHistory /> },
+                ]
+                : []),
+        ]
+        : [];
+    const displayTitle = !inRoomExperience
+        ? 'Rooms'
+        : activeRoom?.name || navItems.find((n) => n.id === tab)?.label || 'Beranda';
+    const openRoomActionModal = (mode) => {
+        setRoomActionOpen(false);
+        setMobileProfileOpen(false);
+        setRoomActionModal(mode);
+    };
+    const enterRoomExperience = (room) => {
+        activateRoom(room);
+        setTab('dashboard');
+        setInRoomExperience(true);
+        navigate(buildRoomPath(room.id, 'dashboard'));
+    };
 
     return (
-        <div className="layout">
+        <div className={`layout ${activeRoom && inRoomExperience ? 'layout-with-sidebar' : 'layout-roomless'}`}>
             {/* — Desktop Sidebar — */}
-            <aside className="sidebar">
-                <div className="sidebar-brand">
-                    <div className="brand-title">One Day One New Behavior</div>
-                </div>
-                <nav className="sidebar-nav">
-                    {navItems.map((item) => (
-                        <button key={item.id} className={`nav-item ${tab === item.id ? 'active' : ''}`} onClick={() => setTab(item.id)}>
-                            <span className="nav-icon">{item.icon}</span>
-                            <span>{item.label}</span>
-                        </button>
-                    ))}
-                </nav>
-                <div className="sidebar-footer">
-                    <div className="sidebar-user">
-                        <Avatar user={user} size={36} />
-                        <div className="sidebar-user-info">
-                            <strong>{user.name}</strong>
-                            <small>{user.department || 'No department'}</small>
-                        </div>
+            {activeRoom && inRoomExperience && (
+                <aside className="sidebar">
+                    <div className="sidebar-brand">
+                        <div className="brand-title">One Day One New Behavior</div>
                     </div>
-                    <button
-                        className="logout-btn"
-                        onClick={handleLogout}
-                    >
-                        Keluar
-                    </button>
-                </div>
-            </aside>
+                    <nav className="sidebar-nav">
+                        {navItems.map((item) => (
+                            <button
+                                key={item.id}
+                                className={`nav-item ${tab === item.id ? 'active' : ''}`}
+                                onClick={() => {
+                                    setTab(item.id);
+                                    navigate(buildRoomPath(activeRoom.id, item.id));
+                                }}
+                            >
+                                <span className="nav-icon">{item.icon}</span>
+                                <span>{item.label}</span>
+                            </button>
+                        ))}
+                    </nav>
+                    <div className="sidebar-footer">
+                        <div className="sidebar-user">
+                            <Avatar user={user} size={36} />
+                            <div className="sidebar-user-info">
+                                <strong>{user.name}</strong>
+                                <small>{user.department || 'No department'}</small>
+                            </div>
+                        </div>
+                        <button
+                            className="logout-btn"
+                            onClick={handleLogout}
+                        >
+                            Keluar
+                        </button>
+                    </div>
+                </aside>
+            )}
 
             {/* — Main Content — */}
             <main className="content">
                 <header className="topbar">
                     <div className="topbar-title">
-                        <span>{navItems.find((n) => n.id === tab)?.label || 'Beranda'}</span>
+                        <span>{displayTitle}</span>
+                        {activeRoom && inRoomExperience && <small className="topbar-room-meta">{activeRoom.membership_role?.toUpperCase()}</small>}
                     </div>
                     <div className="topbar-right">
-                        {!isAdmin && (
+                        {!canManageRoom && activeRoom && inRoomExperience && (
                             <button className="spot-fab" onClick={() => setSpottingOpen(true)} title="Spotting teman lupa">
                                 <IconCamera />
                                 <span>Spot!</span>
                             </button>
+                        )}
+                        {!inRoomExperience && (
+                            <div className="topbar-action-menu" ref={roomActionRef}>
+                                <button
+                                    type="button"
+                                    className="topbar-plus-btn"
+                                    onClick={() => {
+                                        setMobileProfileOpen(false);
+                                        setRoomActionOpen((prev) => !prev);
+                                    }}
+                                    aria-expanded={roomActionOpen}
+                                    aria-label="Buka aksi room"
+                                    title="Buat atau gabung room"
+                                >
+                                    <IconPlus />
+                                </button>
+                                {roomActionOpen && (
+                                    <div className="topbar-action-dropdown">
+                                        <button type="button" className="topbar-action-item" onClick={() => openRoomActionModal('join')}>
+                                            Gabung Room
+                                        </button>
+                                        {canCreateRoom && (
+                                            <button type="button" className="topbar-action-item" onClick={() => openRoomActionModal('create')}>
+                                                Buat Room
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
                         )}
                         <div className="desktop-topbar-avatar">
                             <Avatar user={user} size={38} />
@@ -482,7 +796,10 @@ function App() {
                             <button
                                 type="button"
                                 className="mobile-profile-trigger"
-                                onClick={() => setMobileProfileOpen((prev) => !prev)}
+                                onClick={() => {
+                                    setRoomActionOpen(false);
+                                    setMobileProfileOpen((prev) => !prev);
+                                }}
                                 aria-expanded={mobileProfileOpen}
                                 aria-label="Buka menu profil"
                             >
@@ -500,23 +817,38 @@ function App() {
                 </header>
 
                 <div className="page-wrapper">
-                    {tab === 'dashboard' && (
+                    {!inRoomExperience && (
+                        <RoomHubPage
+                            api={api}
+                            user={user}
+                            rooms={rooms}
+                            roomsLoading={roomsLoading}
+                            activeRoom={activeRoom}
+                            onRoomSelected={(room) => {
+                                enterRoomExperience(room);
+                            }}
+                            onRoomsChange={(nextRooms, preferredRoomId = null) => applyRooms(nextRooms, preferredRoomId)}
+                            onReloadRooms={reloadRooms}
+                            onToast={showToast}
+                        />
+                    )}
+                    {inRoomExperience && tab === 'dashboard' && activeRoom && (
                         <DashboardPage
                             api={api}
                             onToast={showToast}
                             onOpenSpotting={() => setSpottingOpen(true)}
-                            isAdmin={isAdmin}
+                            isAdmin={canManageRoom}
                         />
                     )}
-                    {tab === 'leaderboard' && <LeaderboardPage api={api} />}
-                    {tab === 'profile' && <ProfilePage api={api} onToast={showToast} onUserUpdate={setUser} />}
-                    {tab === 'admin' && user.role === 'admin' && <AdminPage api={api} onToast={showToast} />}
-                    {tab === 'verification-history' && user.role === 'admin' && <VerificationHistoryPage api={api} />}
+                    {inRoomExperience && tab === 'leaderboard' && activeRoom && <LeaderboardPage api={api} />}
+                    {inRoomExperience && tab === 'profile' && activeRoom && <ProfilePage api={api} onToast={showToast} onUserUpdate={setUser} />}
+                    {inRoomExperience && tab === 'admin' && activeRoom && canManageRoom && <AdminPage api={api} onToast={showToast} />}
+                    {inRoomExperience && tab === 'verification-history' && activeRoom && canManageRoom && <VerificationHistoryPage api={api} />}
                 </div>
             </main>
 
             {/* — Spotting Modal — */}
-            {!isAdmin && (
+            {!canManageRoom && activeRoom && inRoomExperience && (
                 <SpottingModal
                     api={api}
                     isOpen={spottingOpen}
@@ -525,19 +857,39 @@ function App() {
                     currentUserId={user.id}
                 />
             )}
+            <RoomAccessModal
+                open={Boolean(roomActionModal)}
+                mode={roomActionModal}
+                isAdmin={canCreateRoom}
+                api={api}
+                onClose={() => setRoomActionModal(null)}
+                onRoomReady={async (room) => {
+                    const updatedRooms = await reloadRooms(room?.id || null);
+                    applyRooms(updatedRooms, room?.id || null);
+                    if (room?.id) {
+                        enterRoomExperience(room);
+                    }
+                }}
+                onToast={showToast}
+            />
             {/* — Mobile Bottom Nav — */}
-            <nav className="bottom-nav">
-                {navItems.map((item) => (
-                    <button
-                        key={item.id}
-                        className={`bnav-item ${tab === item.id ? 'active' : ''}`}
-                        onClick={() => setTab(item.id)}
-                    >
-                        <span className="bnav-icon">{item.icon}</span>
-                        <span className="bnav-label">{item.label}</span>
-                    </button>
-                ))}
-            </nav>
+            {activeRoom && inRoomExperience && (
+                <nav className="bottom-nav">
+                    {navItems.map((item) => (
+                        <button
+                            key={item.id}
+                            className={`bnav-item ${tab === item.id ? 'active' : ''}`}
+                            onClick={() => {
+                                setTab(item.id);
+                                navigate(buildRoomPath(activeRoom.id, item.id));
+                            }}
+                        >
+                            <span className="bnav-icon">{item.icon}</span>
+                            <span className="bnav-label">{item.label}</span>
+                        </button>
+                    ))}
+                </nav>
+            )}
 
             {/* — Toast — */}
             {toast.msg && (
@@ -622,6 +974,683 @@ function AuthScreen({ onAuth }) {
 }
 
 /* ————————————————————————————————————————————————————————————
+    ROOM HUB
+———————————————————————————————————————————————————————————— */
+function RoomHubPage({ api, user, rooms, roomsLoading, activeRoom, onRoomSelected, onRoomsChange, onReloadRooms, onToast }) {
+    const [savingSettings, setSavingSettings] = useState(false);
+    const [settingsRoom, setSettingsRoom] = useState(null);
+    const [roomMenuOpenId, setRoomMenuOpenId] = useState(null);
+    const [deleteRoomTarget, setDeleteRoomTarget] = useState(null);
+    const [deletingRoom, setDeletingRoom] = useState(false);
+    const [settingsForm, setSettingsForm] = useState({
+        name: '',
+        description: '',
+        photo: null,
+        photoPreview: '',
+        remove_photo: false,
+        invite_code_type: 'generated',
+        invite_code_enabled: true,
+        invite_code: '',
+    });
+
+    useEffect(() => {
+        if (!settingsRoom) {
+            setSettingsForm({
+                name: '',
+                description: '',
+                photo: null,
+                photoPreview: '',
+                remove_photo: false,
+                invite_code_type: 'generated',
+                invite_code_enabled: true,
+                invite_code: '',
+            });
+            return;
+        }
+
+        setSettingsForm({
+            name: settingsRoom.name || '',
+            description: settingsRoom.description || '',
+            photo: null,
+            photoPreview: settingsRoom.photo ? storageUrl(settingsRoom.photo) : '',
+            remove_photo: false,
+            invite_code_type: settingsRoom.invite_code_type || 'generated',
+            invite_code_enabled: Boolean(settingsRoom.invite_code_enabled),
+            invite_code: settingsRoom.invite_code || '',
+        });
+    }, [settingsRoom]);
+
+    useEffect(() => {
+        return () => {
+            if (settingsForm.photoPreview?.startsWith('blob:')) {
+                URL.revokeObjectURL(settingsForm.photoPreview);
+            }
+        };
+    }, [settingsForm.photoPreview]);
+
+    useEffect(() => {
+        if (!roomMenuOpenId) return undefined;
+
+        const handlePointerDown = (event) => {
+            if (event.target instanceof Element && event.target.closest('.room-card-menu')) {
+                return;
+            }
+            setRoomMenuOpenId(null);
+        };
+        const onKeyDown = (event) => {
+            if (event.key === 'Escape') setRoomMenuOpenId(null);
+        };
+
+        document.addEventListener('mousedown', handlePointerDown);
+        document.addEventListener('touchstart', handlePointerDown);
+        document.addEventListener('keydown', onKeyDown);
+
+        return () => {
+            document.removeEventListener('mousedown', handlePointerDown);
+            document.removeEventListener('touchstart', handlePointerDown);
+            document.removeEventListener('keydown', onKeyDown);
+        };
+    }, [roomMenuOpenId]);
+
+    const submitSettings = async (event, extraPayload = {}) => {
+        event?.preventDefault?.();
+        if (!settingsRoom || savingSettings) return;
+
+        setSavingSettings(true);
+        try {
+            const payload = new FormData();
+            payload.append('name', settingsForm.name.trim());
+            payload.append('description', settingsForm.description.trim() || '');
+            payload.append('invite_code_enabled', settingsForm.invite_code_enabled ? '1' : '0');
+            payload.append('invite_code_type', settingsForm.invite_code_type);
+            payload.append('invite_code', settingsForm.invite_code_type === 'manual' ? settingsForm.invite_code.trim() : '');
+            if (settingsForm.photo) {
+                payload.append('photo', settingsForm.photo);
+            }
+            if (settingsForm.remove_photo) {
+                payload.append('remove_photo', '1');
+            }
+            if (extraPayload.regenerate_invite_code) {
+                payload.append('regenerate_invite_code', '1');
+            }
+
+            await api.post(`/rooms/${settingsRoom.id}?_method=PATCH`, payload, {
+                headers: { 'Content-Type': 'multipart/form-data' },
+            });
+
+            const updatedRooms = await onReloadRooms?.(settingsRoom.id);
+            onRoomsChange?.(updatedRooms, settingsRoom.id);
+            onToast?.(extraPayload.regenerate_invite_code ? 'Kode undangan berhasil diganti' : 'Pengaturan room berhasil disimpan');
+            const refreshedRoom = Array.isArray(updatedRooms)
+                ? updatedRooms.find((room) => room.id === settingsRoom.id) || null
+                : null;
+
+            if (extraPayload.regenerate_invite_code && refreshedRoom) {
+                setSettingsRoom(refreshedRoom);
+            } else if (!extraPayload.regenerate_invite_code) {
+                setSettingsRoom(null);
+            }
+            if (!extraPayload.regenerate_invite_code) {
+                setRoomMenuOpenId(null);
+            }
+        } catch (error) {
+            onToast?.(error?.response?.data?.message || 'Gagal menyimpan pengaturan room', 'error');
+        } finally {
+            setSavingSettings(false);
+        }
+    };
+
+    const closeDeleteModal = () => {
+        if (deletingRoom) return;
+        setDeleteRoomTarget(null);
+    };
+
+    const confirmDeleteRoom = async () => {
+        if (!deleteRoomTarget || deletingRoom) return;
+
+        setDeletingRoom(true);
+        try {
+            await api.delete(`/rooms/${deleteRoomTarget.id}`);
+            onToast?.('Room berhasil dihapus');
+            const preferredRoomId = activeRoom?.id === deleteRoomTarget.id ? null : activeRoom?.id || null;
+            const updatedRooms = await onReloadRooms?.(preferredRoomId);
+            onRoomsChange?.(updatedRooms, preferredRoomId);
+            setDeleteRoomTarget(null);
+        } catch (error) {
+            onToast?.(error?.response?.data?.message || 'Gagal menghapus room', 'error');
+        } finally {
+            setDeletingRoom(false);
+        }
+    };
+
+    return (
+        <div className="page-grid">
+            <div className="room-hero-card">
+                <div>
+                    <h2 className="admin-hero-title">Pilih ruang kerja yang ingin Anda masuki</h2>
+                    <p className="admin-hero-desc">
+                        Gunakan tombol plus di navbar untuk gabung room atau membuat room baru. Setelah masuk,
+                        Anda bisa langsung berpindah ke modul 1D1NB di room tersebut.
+                    </p>
+                </div>
+            </div>
+
+            <div className="card">
+                <div className="card-header">
+                    <h3 className="card-title">🗂️ Room Saya</h3>
+                    <span className="tag">{rooms.length}</span>
+                </div>
+                <div className="room-card-grid">
+                    {roomsLoading && [1, 2, 3].map((n) => <div key={n} className="skeleton h64" />)}
+                    {!roomsLoading && rooms.map((room) => (
+                        <div key={room.id} className={`room-card ${activeRoom?.id === room.id ? 'active' : ''}`}>
+                            <div className="room-card-cover">
+                                {room.photo ? (
+                                    <img src={storageUrl(room.photo)} alt={room.name} className="room-card-cover-img" />
+                                ) : (
+                                    <div className="room-card-cover-fallback">
+                                        <span>{room.name?.slice(0, 1)?.toUpperCase() || 'R'}</span>
+                                    </div>
+                                )}
+                                <div className="room-card-cover-overlay" />
+                            </div>
+                            <div className="room-card-top">
+                                <div>
+                                    <strong>{room.name}</strong>
+                                    <small>{room.description || 'Tanpa keterangan room'}</small>
+                                </div>
+                                <div className="room-card-actions">
+                                    <span className="tag">{room.membership_role}</span>
+                                    {room.can_manage && (
+                                        <div className="room-card-menu">
+                                            <button
+                                                type="button"
+                                                className="room-card-menu-btn"
+                                                aria-label={`Aksi untuk ${room.name}`}
+                                                aria-expanded={roomMenuOpenId === room.id}
+                                                onClick={(event) => {
+                                                    event.stopPropagation();
+                                                    setRoomMenuOpenId((prev) => (prev === room.id ? null : room.id));
+                                                }}
+                                            >
+                                                <IconMore />
+                                            </button>
+                                            {roomMenuOpenId === room.id && (
+                                                <div className="room-card-dropdown" onClick={(event) => event.stopPropagation()}>
+                                                    <button
+                                                        type="button"
+                                                        className="room-card-dropdown-item"
+                                                        onClick={() => {
+                                                            setRoomMenuOpenId(null);
+                                                            setSettingsRoom(room);
+                                                        }}
+                                                    >
+                                                        Pengaturan
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="room-card-dropdown-item"
+                                                        onClick={() => {
+                                                            setRoomMenuOpenId(null);
+                                                            setDeleteRoomTarget(room);
+                                                        }}
+                                                    >
+                                                        Hapus Room
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                            <div className="room-card-meta">
+                                <span>Kode: {room.invite_code || '-'}</span>
+                                <span>{room.invite_code_enabled ? 'Invite aktif' : 'Invite nonaktif'}</span>
+                            </div>
+                            <div className="report-actions">
+                                <button type="button" className="verify-btn" onClick={() => onRoomSelected(room)}>
+                                    {activeRoom?.id === room.id ? 'Room Aktif' : 'Masuk Room'}
+                                </button>
+                            </div>
+                        </div>
+                    ))}
+                    {!roomsLoading && rooms.length === 0 && (
+                        <div className="empty-state">
+                            <span>🚪</span>
+                            <p>Belum ada room. Gabung dengan kode atau buat room baru jika kamu admin.</p>
+                        </div>
+                    )}
+                </div>
+            </div>
+            <RoomSettingsModal
+                open={Boolean(settingsRoom)}
+                room={settingsRoom}
+                settingsForm={settingsForm}
+                savingSettings={savingSettings}
+                onClose={() => {
+                    if (savingSettings) return;
+                    setSettingsRoom(null);
+                }}
+                onChange={setSettingsForm}
+                onSubmit={submitSettings}
+            />
+            <RoomDeleteConfirmModal
+                open={Boolean(deleteRoomTarget)}
+                room={deleteRoomTarget}
+                deleting={deletingRoom}
+                onClose={closeDeleteModal}
+                onConfirm={confirmDeleteRoom}
+            />
+        </div>
+    );
+}
+
+function RoomSettingsModal({ open, room, settingsForm, savingSettings, onClose, onChange, onSubmit }) {
+    if (!open || !room) return null;
+
+    const previewPhoto = settingsForm.photoPreview || (room.photo ? storageUrl(room.photo) : '');
+
+    return (
+        <div className="modal-overlay" onClick={onClose}>
+            <div className="modal-card room-settings-modal" onClick={(event) => event.stopPropagation()}>
+                <div className="modal-header">
+                    <div className="modal-header-title">Pengaturan Room</div>
+                    <button type="button" className="modal-close-btn" onClick={onClose} disabled={savingSettings}>
+                        <IconClose />
+                    </button>
+                </div>
+                <div className="room-settings-subhead">
+                    <strong>{room.name}</strong>
+                    <span className="tag">Admin dapat mengganti foto room di sini</span>
+                </div>
+                <form className="spot-form" onSubmit={onSubmit}>
+                    <div className="field-group">
+                        <label>Gambar room</label>
+                        <div className="room-photo-field">
+                            <div className="room-photo-preview">
+                                {previewPhoto ? (
+                                    <img src={previewPhoto} alt={room.name} />
+                                ) : (
+                                    <div className="room-photo-fallback">{room.name?.slice(0, 1)?.toUpperCase() || 'R'}</div>
+                                )}
+                            </div>
+                            <div className="room-photo-actions">
+                                <label className="room-photo-upload-btn">
+                                    Pilih gambar
+                                    <input
+                                        type="file"
+                                        accept="image/*"
+                                        style={{ display: 'none' }}
+                                        onChange={(event) => {
+                                            const file = event.target.files?.[0] || null;
+                                            onChange((prev) => ({
+                                                ...prev,
+                                                photo: file,
+                                                remove_photo: false,
+                                                photoPreview: file ? URL.createObjectURL(file) : prev.photoPreview,
+                                            }));
+                                        }}
+                                    />
+                                </label>
+                                {(previewPhoto || room.photo) && (
+                                    <button
+                                        type="button"
+                                        className="room-photo-delete-btn"
+                                        onClick={() => onChange((prev) => ({
+                                            ...prev,
+                                            photo: null,
+                                            photoPreview: '',
+                                            remove_photo: true,
+                                        }))}
+                                        disabled={savingSettings}
+                                    >
+                                        Hapus gambar
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                    <div className="field-group">
+                        <label>Nama room</label>
+                        <input
+                            value={settingsForm.name}
+                            onChange={(event) => onChange((prev) => ({ ...prev, name: event.target.value }))}
+                        />
+                    </div>
+                    <div className="field-group">
+                        <label>Keterangan room</label>
+                        <textarea
+                            rows="4"
+                            value={settingsForm.description}
+                            onChange={(event) => onChange((prev) => ({ ...prev, description: event.target.value }))}
+                        />
+                    </div>
+                    <div className="room-form-grid">
+                        <div className="field-group">
+                            <label>Status kode undangan</label>
+                            <select
+                                value={settingsForm.invite_code_enabled ? '1' : '0'}
+                                onChange={(event) => onChange((prev) => ({ ...prev, invite_code_enabled: event.target.value === '1' }))}
+                            >
+                                <option value="1">Diaktifkan</option>
+                                <option value="0">Dinonaktifkan</option>
+                            </select>
+                        </div>
+                        <div className="field-group">
+                            <label>Jenis kode undangan</label>
+                            <select
+                                value={settingsForm.invite_code_type}
+                                onChange={(event) => onChange((prev) => ({ ...prev, invite_code_type: event.target.value }))}
+                            >
+                                <option value="generated">Generate otomatis</option>
+                                <option value="manual">Isi manual</option>
+                            </select>
+                        </div>
+                    </div>
+                    {settingsForm.invite_code_type === 'manual' ? (
+                        <div className="field-group">
+                            <label>Kode undangan manual</label>
+                            <input
+                                value={settingsForm.invite_code}
+                                onChange={(event) => onChange((prev) => ({ ...prev, invite_code: event.target.value.toUpperCase() }))}
+                            />
+                        </div>
+                    ) : (
+                        <div className="room-code-preview">
+                            <strong>Kode aktif:</strong> {room.invite_code || '-'}
+                        </div>
+                    )}
+                    <div className="report-actions">
+                        {settingsForm.invite_code_type === 'generated' && (
+                            <button
+                                type="button"
+                                className="reject-btn"
+                                disabled={savingSettings}
+                                onClick={(event) => onSubmit(event, { regenerate_invite_code: true })}
+                            >
+                                Generate Kode Baru
+                            </button>
+                        )}
+                        <button type="submit" className="verify-btn" disabled={savingSettings}>
+                            {savingSettings ? 'Menyimpan...' : 'Simpan Pengaturan Room'}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    );
+}
+
+function RoomDeleteConfirmModal({ open, room, deleting = false, onClose, onConfirm }) {
+    if (!open || !room) return null;
+
+    return (
+        <div className="modal-overlay" onClick={onClose}>
+            <div className="modal-card room-delete-modal" onClick={(event) => event.stopPropagation()}>
+                <div className="modal-header">
+                    <div className="modal-header-title">Hapus Room</div>
+                    <button type="button" className="modal-close-btn" onClick={onClose} disabled={deleting}>
+                        <IconClose />
+                    </button>
+                </div>
+                <div className="room-delete-hero">
+                    <div className="room-delete-icon">
+                        <IconTrash />
+                    </div>
+                    <div className="room-delete-meta">
+                        <strong>{room.name}</strong>
+                        <span className="room-delete-tag">Aksi ini tidak bisa dibatalkan</span>
+                    </div>
+                </div>
+                <div className="room-delete-body">
+                    <p>Apakah kamu yakin ingin menghapus room ini?</p>
+                    <div className="room-delete-actions">
+                        <button type="button" className="room-delete-cancel" onClick={onClose} disabled={deleting}>
+                            Batal
+                        </button>
+                        <button type="button" className="reject-btn room-delete-confirm" onClick={onConfirm} disabled={deleting}>
+                            {deleting ? 'Menghapus...' : 'Ya, Hapus'}
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+function RoomAccessModal({ open, mode, isAdmin, api, onClose, onRoomReady, onToast }) {
+    const [joinCode, setJoinCode] = useState('');
+    const [joining, setJoining] = useState(false);
+    const [creating, setCreating] = useState(false);
+    const [createForm, setCreateForm] = useState({
+        name: '',
+        description: '',
+        photo: null,
+        photoPreview: '',
+        invite_code_type: 'generated',
+        invite_code_enabled: true,
+        invite_code: '',
+    });
+
+    useEffect(() => {
+        if (!open) return;
+
+        const onKeyDown = (event) => {
+            if (event.key === 'Escape' && !joining && !creating) {
+                onClose?.();
+            }
+        };
+
+        document.addEventListener('keydown', onKeyDown);
+        return () => document.removeEventListener('keydown', onKeyDown);
+    }, [open, joining, creating, onClose]);
+
+    useEffect(() => {
+        if (!open) {
+            if (createForm.photoPreview?.startsWith('blob:')) {
+                URL.revokeObjectURL(createForm.photoPreview);
+            }
+            setJoinCode('');
+            setJoining(false);
+            setCreating(false);
+            setCreateForm({
+                name: '',
+                description: '',
+                photo: null,
+                photoPreview: '',
+                invite_code_type: 'generated',
+                invite_code_enabled: true,
+                invite_code: '',
+            });
+        }
+    }, [open]);
+
+    if (!open || !mode) return null;
+
+    const submitJoin = async (event) => {
+        event.preventDefault();
+        if (joining) return;
+
+        const code = joinCode.trim();
+        if (!code) {
+            onToast?.('Masukkan kode room dulu', 'error');
+            return;
+        }
+
+        setJoining(true);
+        try {
+            const { data } = await api.post('/rooms/join', { code });
+            onToast?.('Berhasil bergabung ke room');
+            await onRoomReady?.(data);
+            onClose?.();
+        } catch (error) {
+            onToast?.(error?.response?.data?.message || 'Gagal bergabung ke room', 'error');
+        } finally {
+            setJoining(false);
+        }
+    };
+
+    const submitCreate = async (event) => {
+        event.preventDefault();
+        if (creating || !isAdmin) return;
+
+        const payload = new FormData();
+        payload.append('name', createForm.name.trim());
+        payload.append('description', createForm.description.trim() || '');
+        payload.append('invite_code_type', createForm.invite_code_type);
+        payload.append('invite_code_enabled', createForm.invite_code_enabled ? '1' : '0');
+        if (createForm.invite_code_type === 'manual') {
+            payload.append('invite_code', createForm.invite_code.trim());
+        }
+        if (createForm.photo) {
+            payload.append('photo', createForm.photo);
+        }
+
+        if (!createForm.name.trim()) {
+            onToast?.('Nama room wajib diisi', 'error');
+            return;
+        }
+
+        setCreating(true);
+        try {
+            const { data } = await api.post('/rooms', payload, {
+                headers: { 'Content-Type': 'multipart/form-data' },
+            });
+            onToast?.('Room berhasil dibuat');
+            await onRoomReady?.(data);
+            onClose?.();
+        } catch (error) {
+            onToast?.(error?.response?.data?.message || 'Gagal membuat room', 'error');
+        } finally {
+            setCreating(false);
+        }
+    };
+
+    const isJoinMode = mode === 'join';
+    const title = isJoinMode ? 'Gabung Room' : 'Buat Room Baru';
+    const description = isJoinMode
+        ? 'Masukkan kode undangan room untuk langsung bergabung.'
+        : 'Siapkan room baru, atur kode undangan, lalu masuk ke room tersebut.';
+
+    return (
+        <div className="modal-overlay" onClick={() => !joining && !creating && onClose?.()}>
+            <div className="modal-card room-access-modal" onClick={(event) => event.stopPropagation()}>
+                <div className="modal-header">
+                    <div className="modal-header-title">{title}</div>
+                    <button type="button" className="modal-close-btn" onClick={onClose} disabled={joining || creating}>
+                        <IconClose />
+                    </button>
+                </div>
+                <p className="room-access-hint">{description}</p>
+
+                {isJoinMode ? (
+                    <form className="spot-form room-access-form" onSubmit={submitJoin}>
+                        <div className="field-group">
+                            <label>Kode room</label>
+                            <input
+                                value={joinCode}
+                                onChange={(event) => setJoinCode(event.target.value.toUpperCase())}
+                                placeholder="Masukkan kode undangan"
+                                autoFocus
+                            />
+                        </div>
+                        <button type="submit" className="primary-btn" disabled={joining}>
+                            {joining ? 'Menghubungkan...' : 'Gabung ke Room'}
+                        </button>
+                    </form>
+                ) : (
+                    <form className="spot-form room-access-form" onSubmit={submitCreate}>
+                        <div className="field-group">
+                            <label>Gambar room</label>
+                            <div className="room-photo-field">
+                                <div className="room-photo-preview">
+                                    {createForm.photoPreview ? (
+                                        <img src={createForm.photoPreview} alt="Preview room" />
+                                    ) : (
+                                        <div className="room-photo-fallback">{createForm.name?.slice(0, 1)?.toUpperCase() || 'R'}</div>
+                                    )}
+                                </div>
+                                <div className="room-photo-actions">
+                                    <label className="room-photo-upload-btn">
+                                        Pilih gambar
+                                        <input
+                                            type="file"
+                                            accept="image/*"
+                                            style={{ display: 'none' }}
+                                            onChange={(event) => {
+                                                const file = event.target.files?.[0] || null;
+                                                setCreateForm((prev) => ({
+                                                    ...prev,
+                                                    photo: file,
+                                                    photoPreview: file ? URL.createObjectURL(file) : '',
+                                                }));
+                                            }}
+                                        />
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="field-group">
+                            <label>Nama room</label>
+                            <input
+                                value={createForm.name}
+                                onChange={(event) => setCreateForm((prev) => ({ ...prev, name: event.target.value }))}
+                                placeholder="Contoh: Room Marketing Batch 1"
+                                autoFocus
+                            />
+                        </div>
+                        <div className="field-group">
+                            <label>Keterangan room</label>
+                            <textarea
+                                rows="4"
+                                value={createForm.description}
+                                onChange={(event) => setCreateForm((prev) => ({ ...prev, description: event.target.value }))}
+                                placeholder="Deskripsi singkat room"
+                            />
+                        </div>
+                        <div className="room-form-grid room-access-grid">
+                            <div className="field-group">
+                                <label>Jenis kode undangan</label>
+                                <select
+                                    value={createForm.invite_code_type}
+                                    onChange={(event) => setCreateForm((prev) => ({ ...prev, invite_code_type: event.target.value }))}
+                                >
+                                    <option value="generated">Generate otomatis</option>
+                                    <option value="manual">Isi manual</option>
+                                </select>
+                            </div>
+                            <div className="field-group">
+                                <label>Status kode undangan</label>
+                                <select
+                                    value={createForm.invite_code_enabled ? '1' : '0'}
+                                    onChange={(event) => setCreateForm((prev) => ({ ...prev, invite_code_enabled: event.target.value === '1' }))}
+                                >
+                                    <option value="1">Aktif</option>
+                                    <option value="0">Nonaktif</option>
+                                </select>
+                            </div>
+                        </div>
+                        {createForm.invite_code_type === 'manual' && (
+                            <div className="field-group">
+                                <label>Kode manual</label>
+                                <input
+                                    value={createForm.invite_code}
+                                    onChange={(event) => setCreateForm((prev) => ({ ...prev, invite_code: event.target.value.toUpperCase() }))}
+                                    placeholder="Contoh: MKTG2026"
+                                />
+                            </div>
+                        )}
+                        <button type="submit" className="primary-btn" disabled={creating}>
+                            {creating ? 'Membuat room...' : 'Buat Room & Masuk'}
+                        </button>
+                    </form>
+                )}
+            </div>
+        </div>
+    );
+}
+
+/* ————————————————————————————————————————————————————————————
     DASHBOARD PAGE
 ———————————————————————————————————————————————————————————— */
 function DashboardPage({ api, onOpenSpotting, onToast, isAdmin = false }) {
@@ -649,7 +1678,7 @@ function DashboardPage({ api, onOpenSpotting, onToast, isAdmin = false }) {
         }
     };
 
-    useEffect(load, [isAdmin]);
+    useEffect(load, [api, isAdmin]);
 
     useEffect(() => {
         const totalPages = Math.max(1, Math.ceil(pending.length / PENDING_PAGE_SIZE));

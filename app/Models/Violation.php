@@ -12,6 +12,7 @@ class Violation extends Model
     use HasFactory;
 
     protected $fillable = [
+        'room_id',
         'rule_id',
         'reporter_id',
         'violator_id',

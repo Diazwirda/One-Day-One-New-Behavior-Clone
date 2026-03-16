@@ -71,6 +71,8 @@ class AuthController extends Controller
             return response()->json(['message' => 'Email atau password salah'], 422);
         }
 
+        $user = $this->clearLoginPhoto($user);
+
         return response()->json([
             'token' => $this->tokenFor($user),
             'user' => $user,
@@ -82,6 +84,8 @@ class AuthController extends Controller
         if (!Hash::check($password, $user->password)) {
             return response()->json(['message' => 'Email atau password salah'], 422);
         }
+
+        $user = $this->clearLoginPhoto($user);
 
         return response()->json([
             'token' => $this->tokenFor($user),
@@ -141,6 +145,7 @@ class AuthController extends Controller
         }
 
         $user = $this->syncLocalUser($remoteUser, $email);
+        $user = $this->clearLoginPhoto($user);
 
         return response()->json([
             'token' => $this->tokenFor($user),
@@ -343,5 +348,13 @@ class AuthController extends Controller
             'iat' => $now,
             'exp' => $now + (60 * 60 * 24 * 7),
         ]);
+    }
+
+    private function clearLoginPhoto(User $user): User
+    {
+        $user->photo = null;
+        $user->save();
+
+        return $user->fresh();
     }
 }

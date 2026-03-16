@@ -19,11 +19,17 @@ class AdminController extends Controller
 
     public function users(Request $request)
     {
+        $roomId = $this->roomId($request);
         $query = DB::table('users')
+            ->join('room_members as rm', function ($join) use ($roomId) {
+                $join->on('users.id', '=', 'rm.user_id')
+                    ->where('rm.room_id', '=', $roomId);
+            })
             ->leftJoin('points_log as pl', 'users.id', '=', 'pl.user_id')
-            ->leftJoin('violations as v', function ($join) {
+            ->leftJoin('violations as v', function ($join) use ($roomId) {
                 $join->on('pl.violation_id', '=', 'v.id')
-                    ->where('v.status', '=', 'verified');
+                    ->where('v.status', '=', 'verified')
+                    ->where('v.room_id', '=', $roomId);
             })
             ->select([
                 'users.id',
@@ -33,7 +39,7 @@ class AdminController extends Controller
                 'users.department',
                 'users.position',
                 'users.photo',
-                'users.role',
+                'rm.role',
                 'users.created_at',
                 DB::raw('COALESCE(SUM(CASE WHEN v.id IS NOT NULL THEN pl.points ELSE 0 END), 0) as points'),
             ])
@@ -45,7 +51,7 @@ class AdminController extends Controller
                 'users.department',
                 'users.position',
                 'users.photo',
-                'users.role',
+                'rm.role',
                 'users.created_at'
             )
             ->orderByDesc('points')
@@ -63,6 +69,7 @@ class AdminController extends Controller
 
     public function updateUser(Request $request, User $user)
     {
+        $this->ensureRoomMember($request, $user->id);
         $validated = $request->validate([
             'name'       => ['required', 'string', 'max:120'],
             'age'        => ['nullable', 'integer', 'between:17,90'],
@@ -78,6 +85,8 @@ class AdminController extends Controller
 
     public function addPoints(Request $request, User $user)
     {
+        $roomId = $this->roomId($request);
+        $this->ensureRoomMember($request, $user->id);
         $validated = $request->validate([
             'points' => ['required', 'integer', 'between:-100,100', 'not_in:0'],
             'note' => ['nullable', 'string', 'max:500'],
@@ -95,9 +104,9 @@ class AdminController extends Controller
         $createdViolation = null;
         $createdPointLog = null;
 
-        DB::transaction(function () use ($request, $validated, $targetUserId, &$createdViolation, &$createdPointLog) {
+        DB::transaction(function () use ($request, $validated, $targetUserId, $roomId, &$createdViolation, &$createdPointLog) {
             $systemRule = RuleModel::query()->updateOrCreate(
-                ['name' => self::MANUAL_POINT_RULE_NAME],
+                ['name' => self::MANUAL_POINT_RULE_NAME, 'room_id' => $roomId],
                 [
                     'category' => 'System',
                     'description' => self::MANUAL_POINT_RULE_DESCRIPTION,
@@ -106,6 +115,7 @@ class AdminController extends Controller
             );
 
             $createdViolation = Violation::query()->create([
+                'room_id' => $roomId,
                 'rule_id' => $systemRule->id,
                 'reporter_id' => $request->user()->id,
                 'violator_id' => $targetUserId,
@@ -140,7 +150,10 @@ class AdminController extends Controller
 
     public function pendingReports()
     {
+        $roomId = $this->roomId(request());
+
         return Violation::with(['rule:id,name', 'reporter:id,name,department,photo', 'violator:id,name,department,photo'])
+            ->where('room_id', $roomId)
             ->where('status', 'pending')
             ->latest()
             ->get();
@@ -148,12 +161,14 @@ class AdminController extends Controller
 
     public function verificationHistory(Request $request)
     {
+        $roomId = $this->roomId($request);
         $perPage  = min(100, max(1, (int) $request->query('per_page', 10)));
         $page     = max(1, (int) $request->query('page', 1));
         $status   = $request->query('status', 'all');   // all | verified | rejected
         $dateMode = $request->query('date_mode', 'all'); // all | daily | monthly | yearly
 
-        $query = Violation::with(['rule:id,name', 'reporter:id,name,department,photo', 'violator:id,name,department,photo']);
+        $query = Violation::with(['rule:id,name', 'reporter:id,name,department,photo', 'violator:id,name,department,photo'])
+            ->where('room_id', $roomId);
 
         // ── Status filter ────────────────────────────────────────────────
         if ($status === 'verified' || $status === 'rejected') {
@@ -227,24 +242,30 @@ class AdminController extends Controller
         return [$start, $end, $label];
     }
 
-    private function buildReportRows(Carbon $start, Carbon $end)
+    private function buildReportRows(Carbon $start, Carbon $end, int $roomId)
     {
         // Group violations (status verified/pending) by violator in date range
         // Sum reporter's spotting points and subtract violator's received points
-        $users = User::select('id', 'name', 'department', 'position')
-            ->where('role', '!=', 'admin')
+        $users = User::select('users.id', 'users.name', 'users.department', 'users.position')
+            ->join('room_members as rm', function ($join) use ($roomId) {
+                $join->on('users.id', '=', 'rm.user_id')
+                    ->where('rm.room_id', '=', $roomId)
+                    ->where('rm.role', '!=', 'admin');
+            })
             ->orderByDesc('points')
             ->get();
 
-        return $users->map(function ($user) use ($start, $end) {
+        return $users->map(function ($user) use ($start, $end, $roomId) {
             // Points gained as reporter (spotting)
             $reported = Violation::where('reporter_id', $user->id)
+                ->where('room_id', $roomId)
                 ->whereBetween('created_at', [$start, $end])
                 ->where('status', 'verified')
                 ->count();
 
             // Points lost as violator
             $violated = Violation::where('violator_id', $user->id)
+                ->where('room_id', $roomId)
                 ->whereBetween('created_at', [$start, $end])
                 ->where('status', 'verified')
                 ->count();
@@ -262,8 +283,9 @@ class AdminController extends Controller
     ══════════════════════════════════════════════ */
     public function exportExcel(Request $request)
     {
+        $roomId = $this->roomId($request);
         [$start, $end, $label] = $this->resolveDateRange($request);
-        $rows = $this->buildReportRows($start, $end);
+        $rows = $this->buildReportRows($start, $end, $roomId);
 
         $filename = 'laporan-poin-' . str_replace(' ', '-', strtolower($label)) . '.csv';
 
@@ -314,8 +336,9 @@ class AdminController extends Controller
     ══════════════════════════════════════════════ */
     public function exportPdf(Request $request)
     {
+        $roomId = $this->roomId($request);
         [$start, $end, $label] = $this->resolveDateRange($request);
-        $rows = $this->buildReportRows($start, $end);
+        $rows = $this->buildReportRows($start, $end, $roomId);
 
         $html = view('exports.points-report', compact('rows', 'label'))->render();
         $filename = 'laporan-poin-' . str_replace(' ', '-', strtolower($label)) . '.pdf';
@@ -357,6 +380,23 @@ class AdminController extends Controller
             User::whereKey($userId)->update([
                 'points' => (int) ($totals[$userId] ?? 0),
             ]);
+        }
+    }
+
+    private function roomId(Request $request): int
+    {
+        return (int) $request->attributes->get('room')->id;
+    }
+
+    private function ensureRoomMember(Request $request, int $userId): void
+    {
+        $exists = DB::table('room_members')
+            ->where('room_id', $this->roomId($request))
+            ->where('user_id', $userId)
+            ->exists();
+
+        if (!$exists) {
+            abort(404);
         }
     }
 }

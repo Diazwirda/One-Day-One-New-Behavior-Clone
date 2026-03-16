@@ -4,6 +4,7 @@ namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -68,5 +69,17 @@ class User extends Authenticatable
     public function pointLogs(): HasMany
     {
         return $this->hasMany(PointLog::class);
+    }
+
+    public function roomMemberships(): HasMany
+    {
+        return $this->hasMany(RoomMember::class);
+    }
+
+    public function rooms(): BelongsToMany
+    {
+        return $this->belongsToMany(Room::class, 'room_members')
+            ->withPivot(['role', 'joined_at'])
+            ->withTimestamps();
     }
 }

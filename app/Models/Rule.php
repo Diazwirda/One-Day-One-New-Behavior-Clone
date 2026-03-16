@@ -12,6 +12,7 @@ class Rule extends Model
     use HasFactory, SoftDeletes;
 
     protected $fillable = [
+        'room_id',
         'name',
         'description',
         'category',

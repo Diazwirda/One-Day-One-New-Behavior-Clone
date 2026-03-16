@@ -19,22 +19,33 @@ class ViolationController extends Controller
 
     public function users()
     {
-        return User::where('role', '!=', 'admin')
-            ->select('id', 'name', 'department', 'photo')
-            ->orderBy('name')
+        $room = request()->attributes->get('room');
+
+        return User::query()
+            ->join('room_members', 'room_members.user_id', '=', 'users.id')
+            ->where('room_members.room_id', $room->id)
+            ->where('room_members.role', '!=', 'admin')
+            ->select('users.id', 'users.name', 'users.department', 'users.photo')
+            ->orderBy('users.name')
             ->get();
     }
 
     public function index()
     {
+        $room = request()->attributes->get('room');
+
         return Violation::with(['rule:id,name', 'reporter:id,name,department,photo', 'violator:id,name,department,photo'])
+            ->where('room_id', $room->id)
             ->latest()
             ->get();
     }
 
     public function myReports(Request $request)
     {
+        $room = $request->attributes->get('room');
+
         return Violation::with(['rule:id,name', 'violator:id,name,department,photo'])
+            ->where('room_id', $room->id)
             ->where('reporter_id', $request->user()->id)
             ->latest()
             ->get();
@@ -42,9 +53,13 @@ class ViolationController extends Controller
 
     public function store(Request $request)
     {
+        $room = $request->attributes->get('room');
         $validated = $request->validate([
-            'rule_id' => ['required', Rule::exists('rules', 'id')->whereNull('deleted_at')],
-            'violator_id' => ['required', Rule::exists('users', 'id')->where(fn ($query) => $query->where('role', '!=', 'admin'))],
+            'rule_id' => ['required', Rule::exists('rules', 'id')->where(fn ($query) => $query->where('room_id', $room->id)->whereNull('deleted_at'))],
+            'violator_id' => [
+                'required',
+                Rule::exists('room_members', 'user_id')->where(fn ($query) => $query->where('room_id', $room->id)->where('role', '!=', 'admin')),
+            ],
             'description' => ['nullable', 'string', 'max:1200'],
             'photos' => ['required', 'array', 'min:1', 'max:3'],
             'photos.*' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
@@ -67,6 +82,7 @@ class ViolationController extends Controller
 
         $violation = Violation::create([
             ...$validated,
+            'room_id' => $room->id,
             'photos' => $photoPaths,
             'reporter_id' => $request->user()->id,
             'status' => 'pending',
@@ -81,6 +97,8 @@ class ViolationController extends Controller
 
     public function updateStatus(Request $request, Violation $violation)
     {
+        $this->ensureRoomViolation($request, $violation);
+
         $validated = $request->validate([
             'status' => ['required', Rule::in(['verified', 'rejected'])],
             'reject_reason' => [
@@ -128,6 +146,15 @@ class ViolationController extends Controller
         }
 
         return response()->json($violation->fresh(['rule:id,name', 'reporter:id,name,department,photo', 'violator:id,name,department,photo']));
+    }
+
+    private function ensureRoomViolation(Request $request, Violation $violation): void
+    {
+        $room = $request->attributes->get('room');
+
+        if ((int) $violation->room_id !== (int) $room->id) {
+            abort(404);
+        }
     }
 
     private function syncUserPoints(array $userIds): void

@@ -15,25 +15,7 @@ class RoomDatabaseService
 
     public function provision(Room $room): Room
     {
-        $directory = database_path('rooms');
-        if (!File::isDirectory($directory)) {
-            File::makeDirectory($directory, 0755, true);
-        }
-
-        $filename = $room->database_name ?: sprintf('room-%d-%s.sqlite', $room->id, $room->slug);
-        $path = $room->database_path ?: $directory.DIRECTORY_SEPARATOR.$filename;
-
-        if (!File::exists($path)) {
-            File::put($path, '');
-        }
-
-        if ($room->database_name !== $filename || $room->database_path !== $path) {
-            $room->forceFill([
-                'database_name' => $filename,
-                'database_path' => $path,
-            ])->save();
-        }
-
+        [, $path] = $this->ensureDatabase($room);
         $this->configureConnection($path);
         $this->ensureSchema();
         $this->syncMetadata($room);
@@ -43,7 +25,8 @@ class RoomDatabaseService
 
     public function syncMetadata(Room $room): void
     {
-        $this->configureConnection($room->database_path);
+        [, $path] = $this->ensureDatabase($room);
+        $this->configureConnection($path);
         $this->ensureSchema();
 
         DB::connection(self::CONNECTION)
@@ -62,6 +45,35 @@ class RoomDatabaseService
                     'created_at' => now(),
                 ]
             );
+    }
+
+    private function ensureDatabase(Room $room): array
+    {
+        $directory = database_path('rooms');
+        if (!File::isDirectory($directory)) {
+            File::makeDirectory($directory, 0755, true);
+        }
+
+        $filename = $room->database_name ?: sprintf('room-%d-%s.sqlite', $room->id, $room->slug);
+        $targetPath = $directory.DIRECTORY_SEPARATOR.$filename;
+        $currentPath = $room->database_path;
+
+        if ($currentPath && $currentPath !== $targetPath && File::exists($currentPath) && !File::exists($targetPath)) {
+            File::copy($currentPath, $targetPath);
+        }
+
+        if (!File::exists($targetPath)) {
+            File::put($targetPath, '');
+        }
+
+        if ($room->database_name !== $filename || $room->database_path !== $targetPath) {
+            $room->forceFill([
+                'database_name' => $filename,
+                'database_path' => $targetPath,
+            ])->save();
+        }
+
+        return [$filename, $targetPath];
     }
 
     private function configureConnection(?string $path): void

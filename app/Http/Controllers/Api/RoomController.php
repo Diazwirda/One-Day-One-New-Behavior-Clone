@@ -222,10 +222,7 @@ class RoomController extends Controller
 
         $this->deleteRoomPhoto($photo);
 
-        $databasePath = trim((string) $databasePath);
-        if ($databasePath !== '' && File::exists($databasePath)) {
-            File::delete($databasePath);
-        }
+        $this->deleteRoomDatabaseFile($databasePath);
 
         return response()->json(['message' => 'Room berhasil dihapus.']);
     }
@@ -342,6 +339,33 @@ class RoomController extends Controller
 
         if ($normalized !== '') {
             Storage::disk('public')->delete($normalized);
+        }
+    }
+
+    private function deleteRoomDatabaseFile(?string $databasePath): void
+    {
+        $databasePath = trim((string) $databasePath);
+        if ($databasePath === '') {
+            return;
+        }
+
+        $roomsDir = realpath(database_path('rooms'));
+        if ($roomsDir === false) {
+            return;
+        }
+
+        $resolved = realpath($databasePath);
+        if ($resolved === false) {
+            return;
+        }
+
+        $roomsDir = rtrim($roomsDir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+        if (!str_starts_with($resolved, $roomsDir)) {
+            return;
+        }
+
+        if (File::exists($resolved)) {
+            File::delete($resolved);
         }
     }
 }

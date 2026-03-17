@@ -757,7 +757,7 @@ function AppShell() {
                         {!canManageRoom && activeRoom && inRoomExperience && (
                             <button className="spot-fab" onClick={() => setSpottingOpen(true)} title="Spotting teman lupa">
                                 <IconCamera />
-                                <span>Spot!</span>
+                                <span>Quick Spot!</span>
                             </button>
                         )}
                         {!inRoomExperience && (
@@ -1123,11 +1123,21 @@ function RoomHubPage({ api, user, rooms, roomsLoading, activeRoom, onRoomSelecte
         }
     };
 
+    const roomFallbackPalette = ['#82EDA6', '#ABF0F9', '#F9C9DB'];
+    const getRoomFallbackColor = (room) => {
+        const key = String(room?.id ?? room?.name ?? '0');
+        let hash = 0;
+        for (let i = 0; i < key.length; i += 1) {
+            hash = (hash * 31 + key.charCodeAt(i)) % roomFallbackPalette.length;
+        }
+        return roomFallbackPalette[hash];
+    };
+
     return (
         <div className="page-grid">
             <div className="room-hero-card">
                 <div>
-                    <h2 className="admin-hero-title">Pilih ruang kerja yang ingin Anda masuki</h2>
+                    <h2 className="admin-hero-title">Pilih ruang Ruangan yang ingin Anda masuki</h2>
                     <p className="admin-hero-desc">
                         Gunakan tombol plus di navbar untuk gabung room atau membuat room baru. Setelah masuk,
                         Anda bisa langsung berpindah ke modul 1D1NB di room tersebut.
@@ -1140,7 +1150,7 @@ function RoomHubPage({ api, user, rooms, roomsLoading, activeRoom, onRoomSelecte
                     <h3 className="card-title">🗂️ Room Saya</h3>
                     <span className="tag">{rooms.length}</span>
                 </div>
-                <div className="room-card-grid">
+                <div className={`room-card-grid ${rooms.length === 1 ? 'single-room' : ''}`}>
                     {roomsLoading && [1, 2, 3].map((n) => <div key={n} className="skeleton h64" />)}
                     {!roomsLoading && rooms.map((room) => (
                         <div key={room.id} className={`room-card ${activeRoom?.id === room.id ? 'active' : ''}`}>
@@ -1148,7 +1158,13 @@ function RoomHubPage({ api, user, rooms, roomsLoading, activeRoom, onRoomSelecte
                                 {room.photo ? (
                                     <img src={storageUrl(room.photo)} alt={room.name} className="room-card-cover-img" />
                                 ) : (
-                                    <div className="room-card-cover-fallback">
+                                    <div
+                                        className="room-card-cover-fallback"
+                                        style={{
+                                            background: getRoomFallbackColor(room),
+                                            color: getRoomFallbackColor(room).toLowerCase() === '#1a3630' ? '#fafafa' : '#1a3630',
+                                        }}
+                                    >
                                         <span>{room.name?.slice(0, 1)?.toUpperCase() || 'R'}</span>
                                     </div>
                                 )}
@@ -1208,7 +1224,11 @@ function RoomHubPage({ api, user, rooms, roomsLoading, activeRoom, onRoomSelecte
                                 <span>{room.invite_code_enabled ? 'Invite aktif' : 'Invite nonaktif'}</span>
                             </div>
                             <div className="report-actions">
-                                <button type="button" className="verify-btn" onClick={() => onRoomSelected(room)}>
+                                <button
+                                    type="button"
+                                    className={`verify-btn room-action-btn ${activeRoom?.id === room.id ? 'room-action-btn--active' : 'room-action-btn--enter'}`}
+                                    onClick={() => onRoomSelected(room)}
+                                >
                                     {activeRoom?.id === room.id ? 'Room Aktif' : 'Masuk Room'}
                                 </button>
                             </div>
@@ -1774,7 +1794,9 @@ function DashboardPage({ api, onOpenSpotting, onToast, isAdmin = false }) {
                 <div className="cta-card">
                     <div className="cta-content">
                         <h2 className="cta-title">Spot Teman Lupa</h2>
-                        <p className="cta-desc">Tangkap teman yang lupa melakukan kebiasaan. Poin diberikan setelah verifikasi admin.</p>
+                        <p className="cta-desc">
+                            Tangkap teman yang lupa melakukan kebiasaan. Dapatkan <span className="cta-xp">+1 XP</span> untuk spot valid!
+                        </p>
                         <div className="cta-footer">
                             <button className="spot-unified-btn" onClick={onOpenSpotting}>
                                 <span className="sub-left">
@@ -1786,6 +1808,17 @@ function DashboardPage({ api, onOpenSpotting, onToast, isAdmin = false }) {
                                 </span>
                             </button>
                         </div>
+                    </div>
+                    <div className="cta-ornament" aria-hidden="true">
+                        <span className="cta-camera-badge">
+                            <IconCamera />
+                        </span>
+                        <span className="cta-spark-badge">
+                            <svg className="cta-spark-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M12 2l1.8 4.5L18 8l-4.5 1.5L12 14l-1.5-4.5L6 8l4.5-1.5L12 2z" />
+                                <path d="M19 14l.9 2.2L22 17l-2.1.8L19 20l-.8-2.2L16 17l2.2-.8L19 14z" />
+                            </svg>
+                        </span>
                     </div>
                 </div>
             )}
@@ -1893,24 +1926,63 @@ function DashboardPage({ api, onOpenSpotting, onToast, isAdmin = false }) {
             })()}
 
             <div className="card">
-                <div className="card-header">
-                    <h3 className="card-title">🏆 Top 3 Leaderboard</h3>
-                    <span className="tag">All-time</span>
+                <div className="hall-of-fame-header">
+                    <h3 className="hall-of-fame-title">🏆 Top 3 Leaderboard</h3>
+                    <span className="hall-of-fame-meta">Top 3 All Time</span>
                 </div>
-                <div className="leaderboard-list">
-                    {topThree.length === 0 && [1, 2, 3].map((n) => <div key={n} className="skeleton h64" />)}
-                    {topThree.map((u, i) => (
-                        <LeaderboardRow key={u.id} user={u} rank={u.rank || (i + 1)} onClick={openLeaderDetail} />
-                    ))}
+                <div className="hall-of-fame-stage">
+                    {(() => {
+                        const ranks = [1, 2, 3];
+                        const orderedRanks = [2, 1, 3];
+                        const users = orderedRanks.map((rank) => topThree.find((u) => Number(u.rank) === rank) || topThree[rank - 1] || null);
+                        const points = users.map((u) => Number(u?.total_points ?? 0));
+                        const maxPoints = Math.max(...points, 1);
+                        const minPoints = Math.min(...points, 0);
+                        const range = maxPoints - minPoints;
+                        const minHeight = 120;
+                        const maxHeight = 190;
+                        const heightFor = (value) => {
+                            const normalized = range === 0 ? 0.5 : (value - minPoints) / range;
+                            return Math.round(minHeight + normalized * (maxHeight - minHeight));
+                        };
+
+                        return orderedRanks.map((rank, idx) => {
+                            const user = users[idx];
+                            const score = Number(user?.total_points ?? 0);
+                            const cardHeight = heightFor(score);
+                            const initialsLabel = user?.name ? initials(user.name) : '--';
+                            const fullName = user?.name || '—';
+                            const firstName = user?.name ? user.name.trim().split(/\s+/)[0] : '—';
+                            return (
+                                <div key={rank} className={`hof-podium rank-${rank}`}>
+                                    <div className="hof-avatar-wrap">
+                                        {rank === 1 && <span className="hof-crown">👑</span>}
+                                        <div className="hof-avatar">{initialsLabel}</div>
+                                        <span className="hof-rank">{rank}</span>
+                                    </div>
+                                    <div className="hof-card" style={{ minHeight: `${cardHeight}px` }}>
+                                        <strong className="hof-name">
+                                            <span className="hof-name-full">{fullName}</span>
+                                            <span className="hof-name-first">{firstName}</span>
+                                        </strong>
+                                        <span className="hof-points">
+                                            {user?.total_points ?? '-'}
+                                            <small>XP</small>
+                                        </span>
+                                    </div>
+                                </div>
+                            );
+                        });
+                    })()}
                 </div>
             </div>
 
             <div className="rules-card">
                 <h4 className="rules-title">Rules</h4>
                 <ul className="rules-list">
-                    <li><span className="rule-dot green" />Spotting terverifikasi: <strong>+1 poin</strong></li>
-                    <li><span className="rule-dot red" />Kena spotting terverifikasi: <strong>-1 poin</strong></li>
-                    <li><span className="rule-dot blue" />Poin dihitung setelah verifikasi admin</li>
+                    <li><span className="rule-dot green" />Spotting terverifikasi: <strong>+1 XP</strong></li>
+                    <li><span className="rule-dot red" />Kena spotting terverifikasi: <strong>-1 XP</strong></li>
+                    <li><span className="rule-dot blue" />XP dihitung setelah verifikasi admin</li>
                 </ul>
             </div>
             <ImagePreviewModal
@@ -2106,6 +2178,7 @@ function SearchableSelect({
     searchPlaceholder = 'Cari data...',
     emptyText = 'Data tidak ditemukan.',
     onChange,
+    disabled = false,
 }) {
     const rootRef = useRef(null);
     const [open, setOpen] = useState(false);
@@ -2160,11 +2233,15 @@ function SearchableSelect({
     };
 
     return (
-        <div className={`search-select ${open ? 'open' : ''}`} ref={rootRef}>
+        <div className={`search-select ${open ? 'open' : ''} ${disabled ? 'disabled' : ''}`} ref={rootRef}>
             <button
                 type="button"
                 className={`search-select-trigger ${value ? '' : 'is-placeholder'}`}
-                onClick={() => setOpen((prev) => !prev)}
+                onClick={() => {
+                    if (disabled) return;
+                    setOpen((prev) => !prev);
+                }}
+                disabled={disabled}
             >
                 <span className="search-select-value">{selectedOption?.label || placeholder}</span>
                 <span className={`search-select-caret ${open ? 'open' : ''}`} aria-hidden="true">▾</span>
@@ -2480,7 +2557,7 @@ function SpottingModal({ api, isOpen, onClose, onSubmitted, currentUserId }) {
 
                                 <button
                                     type="submit"
-                                    className="primary-btn"
+                                    className="primary-btn spot-submit-btn"
                                     disabled={submitting || photos.length === 0 || !form.violator_id || !form.rule_id}
                                 >
                                     {submitting ? <span className="btn-spinner" /> : (
@@ -3478,19 +3555,18 @@ function AdminPage({ api, onToast }) {
                     <div className="report-filter-row">
                         <div className="field-group">
                             <label>User Tujuan</label>
-                            <select
+                            <SearchableSelect
                                 value={manualPointForm.userId}
-                                onChange={(e) => setManualPointForm({ ...manualPointForm, userId: e.target.value })}
+                                onChange={(value) => setManualPointForm({ ...manualPointForm, userId: value })}
+                                options={pointTargetUsers.map((u) => ({
+                                    value: String(u.id),
+                                    label: `${u.name} (${u.department || '-'})`,
+                                }))}
+                                placeholder={pointTargetLoading ? 'Memuat user...' : 'Pilih user'}
+                                searchPlaceholder="Cari user..."
+                                emptyText={pointTargetLoading ? 'Memuat data...' : 'User tidak ditemukan.'}
                                 disabled={pointTargetLoading || manualPointSubmitting}
-                                required
-                            >
-                                {pointTargetUsers.length === 0 && <option value="">Belum ada user</option>}
-                                {pointTargetUsers.map((u) => (
-                                    <option key={u.id} value={u.id}>
-                                        {u.name} ({u.department || '-'})
-                                    </option>
-                                ))}
-                            </select>
+                            />
                         </div>
                         <div className="field-group">
                             <label>Jumlah Poin (+/-)</label>
@@ -4211,7 +4287,10 @@ function LeaderboardRow({ user, rank, onClick }) {
                 <strong>{user.name}</strong>
                 <small>{user.department || '-'}</small>
             </div>
-            <div className="lb-points">{pointsLabel}</div>
+            <div className="lb-points">
+                <span>{pointsLabel}</span>
+                <small>XP</small>
+            </div>
         </>
     );
 

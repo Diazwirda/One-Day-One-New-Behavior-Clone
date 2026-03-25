@@ -917,7 +917,7 @@ body {
 }
 
 .room-card {
-    border: 1px solid var(--line);
+    border: 1px solid #000000;
     border-radius: 22px;
     background: linear-gradient(180deg, #ffffff, #f8fbff);
     padding: 14px;
@@ -928,7 +928,7 @@ body {
 }
 
 .room-card.active {
-    border-color: #93c5fd;
+    border-color: #000000;
     box-shadow: 0 16px 34px rgba(37, 99, 235, 0.16);
 }
 
@@ -961,7 +961,7 @@ body {
 .room-card-cover-overlay {
     position: absolute;
     inset: 0;
-    background: linear-gradient(180deg, rgba(15, 23, 42, 0.02), rgba(15, 23, 42, 0.34));
+    background: transparent;
 }
 
 .room-card-top,
@@ -1535,6 +1535,73 @@ body {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 14px;
+}
+
+.manual-point-row {
+    grid-template-columns: minmax(0, 1.6fr) minmax(220px, 0.9fr);
+    align-items: end;
+}
+
+.manual-point-row .search-select,
+.manual-point-row .search-select-trigger,
+.manual-point-row .field-group {
+    min-width: 0;
+}
+
+.manual-point-row .search-select-trigger {
+    overflow: hidden;
+}
+
+.manual-point-row .search-select-value {
+    flex: 1;
+    min-width: 0;
+    display: block;
+}
+
+.manual-point-row .search-select-caret {
+    flex-shrink: 0;
+}
+
+.manual-point-evidence-field {
+    display: grid;
+    gap: 10px;
+}
+
+.manual-point-evidence-preview,
+.manual-point-evidence-empty {
+    width: min(100%, 320px);
+    min-height: 180px;
+    border-radius: 18px;
+    border: 1.5px solid var(--line);
+    overflow: hidden;
+    background: #f8faff;
+}
+
+.manual-point-evidence-preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.manual-point-evidence-empty {
+    display: grid;
+    place-items: center;
+    padding: 18px;
+    color: var(--muted);
+    text-align: center;
+    line-height: 1.5;
+}
+
+.manual-point-evidence-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.manual-point-evidence-hint {
+    font-size: 12px;
+    color: var(--muted);
 }
 
 .report-dl-row {
@@ -2572,21 +2639,30 @@ button {
 
 .room-action-btn {
     box-shadow: none;
+    background: #ffffff;
+    color: #1A3630;
+    border: 1px solid #000000;
 }
 
 .room-action-btn--active {
-    background: #82EDA6;
+    background: #ffffff;
     color: #1A3630;
 }
 
 .room-action-btn--enter {
-    background: #F9C9DB;
+    background: #ffffff;
     color: #1A3630;
 }
 
 .room-action-btn--active:hover,
 .room-action-btn--enter:hover {
-    box-shadow: 0 4px 10px rgba(26, 54, 48, 0.2);
+    background: #ABF0F9;
+    border-color: #000000;
+    box-shadow: none;
+}
+
+.verify-btn.room-action-btn:hover {
+    box-shadow: none;
 }
 
 .verify-btn:hover {

@@ -7,6 +7,7 @@ use App\Models\PointLog;
 use App\Models\Rule as RuleModel;
 use App\Models\User;
 use App\Models\Violation;
+use App\Services\BunnyStorageService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +17,10 @@ class AdminController extends Controller
 {
     private const MANUAL_POINT_RULE_NAME = '[SYSTEM] Penyesuaian Poin Manual';
     private const MANUAL_POINT_RULE_DESCRIPTION = 'Poin ditambahkan ke admin';
+
+    public function __construct(private readonly BunnyStorageService $bunnyStorage)
+    {
+    }
 
     public function users(Request $request)
     {
@@ -90,6 +95,7 @@ class AdminController extends Controller
         $validated = $request->validate([
             'points' => ['required', 'integer', 'between:-100,100', 'not_in:0'],
             'note' => ['nullable', 'string', 'max:500'],
+            'evidence' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
         ], [
             'points.not_in' => 'Nilai poin tidak boleh 0.',
         ]);
@@ -103,8 +109,15 @@ class AdminController extends Controller
         $targetUserId = (int) $user->id;
         $createdViolation = null;
         $createdPointLog = null;
+        $photoPaths = [];
 
-        DB::transaction(function () use ($request, $validated, $targetUserId, $roomId, &$createdViolation, &$createdPointLog) {
+        if ($request->hasFile('evidence')) {
+            $photoPaths[] = $this->bunnyStorage->isEnabled()
+                ? $this->bunnyStorage->upload($request->file('evidence'), 'violations')
+                : $request->file('evidence')->store('violations', 'public');
+        }
+
+        DB::transaction(function () use ($request, $validated, $targetUserId, $roomId, $photoPaths, &$createdViolation, &$createdPointLog) {
             $systemRule = RuleModel::query()->updateOrCreate(
                 ['name' => self::MANUAL_POINT_RULE_NAME, 'room_id' => $roomId],
                 [
@@ -120,7 +133,7 @@ class AdminController extends Controller
                 'reporter_id' => $request->user()->id,
                 'violator_id' => $targetUserId,
                 'description' => $validated['note'] ?? 'Input poin manual oleh admin.',
-                'photos' => [],
+                'photos' => $photoPaths,
                 'status' => 'verified',
                 'incident_at' => now(),
             ]);

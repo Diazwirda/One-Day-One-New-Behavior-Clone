@@ -1162,7 +1162,7 @@ function RoomHubPage({ api, user, rooms, roomsLoading, activeRoom, onRoomSelecte
                                         className="room-card-cover-fallback"
                                         style={{
                                             background: getRoomFallbackColor(room),
-                                            color: getRoomFallbackColor(room).toLowerCase() === '#1a3630' ? '#fafafa' : '#1a3630',
+                                            color: '#ffffff',
                                         }}
                                     >
                                         <span>{room.name?.slice(0, 1)?.toUpperCase() || 'R'}</span>
@@ -1229,7 +1229,7 @@ function RoomHubPage({ api, user, rooms, roomsLoading, activeRoom, onRoomSelecte
                                     className={`verify-btn room-action-btn ${activeRoom?.id === room.id ? 'room-action-btn--active' : 'room-action-btn--enter'}`}
                                     onClick={() => onRoomSelected(room)}
                                 >
-                                    {activeRoom?.id === room.id ? 'Room Aktif' : 'Masuk Room'}
+                                    Masuk Room
                                 </button>
                             </div>
                         </div>
@@ -3212,6 +3212,8 @@ function AdminPage({ api, onToast }) {
         userId: '',
         points: '',
         note: '',
+        evidence: null,
+        evidencePreview: '',
     });
 
     /* â”€â”€ Report Download State â”€â”€ */
@@ -3353,6 +3355,14 @@ function AdminPage({ api, onToast }) {
     useEffect(() => {
         loadDeletedRules(deletedRulesPage);
     }, [api, deletedRulesPage]);
+
+    useEffect(() => {
+        return () => {
+            if (manualPointForm.evidencePreview?.startsWith('blob:')) {
+                URL.revokeObjectURL(manualPointForm.evidencePreview);
+            }
+        };
+    }, [manualPointForm.evidencePreview]);
 
     useEffect(() => {
         if (!editingRuleId) return undefined;
@@ -3525,15 +3535,27 @@ function AdminPage({ api, onToast }) {
 
         setManualPointSubmitting(true);
         try {
-            await api.post(`/admin/users/${userId}/points`, {
-                points,
-                note: note || null,
+            const payload = new FormData();
+            payload.append('points', String(points));
+            if (note) payload.append('note', note);
+            if (manualPointForm.evidence) {
+                payload.append('evidence', manualPointForm.evidence);
+            }
+
+            await api.post(`/admin/users/${userId}/points`, payload, {
+                headers: { 'Content-Type': 'multipart/form-data' },
             });
+
+            if (manualPointForm.evidencePreview?.startsWith('blob:')) {
+                URL.revokeObjectURL(manualPointForm.evidencePreview);
+            }
 
             setManualPointForm((prev) => ({
                 ...prev,
                 points: '',
                 note: '',
+                evidence: null,
+                evidencePreview: '',
             }));
             onToast('Poin manual berhasil ditambahkan');
             await loadUsers(usersPage);
@@ -3552,7 +3574,7 @@ function AdminPage({ api, onToast }) {
                     <span className="tag">Admin Only</span>
                 </div>
                 <form className="spot-form" onSubmit={submitManualPoint}>
-                    <div className="report-filter-row">
+                    <div className="report-filter-row manual-point-row">
                         <div className="field-group">
                             <label>User Tujuan</label>
                             <SearchableSelect
@@ -3590,6 +3612,76 @@ function AdminPage({ api, onToast }) {
                             onChange={(e) => setManualPointForm({ ...manualPointForm, note: e.target.value })}
                             disabled={manualPointSubmitting}
                         />
+                    </div>
+                    <div className="field-group">
+                        <label>Evidence / Bukti (opsional)</label>
+                        <div className="manual-point-evidence-field">
+                            {manualPointForm.evidencePreview ? (
+                                <div className="manual-point-evidence-preview">
+                                    <img src={manualPointForm.evidencePreview} alt="Preview bukti poin manual" />
+                                </div>
+                            ) : (
+                                <div className="manual-point-evidence-empty">
+                                    Upload gambar bukti jika diperlukan
+                                </div>
+                            )}
+                            <div className="manual-point-evidence-actions">
+                                <label className="room-photo-upload-btn">
+                                    Pilih Gambar
+                                    <input
+                                        type="file"
+                                        accept="image/png,image/jpeg,image/jpg,image/webp"
+                                        hidden
+                                        disabled={manualPointSubmitting}
+                                        onChange={(event) => {
+                                            const file = event.target.files?.[0] || null;
+                                            if (!file) return;
+                                            if (!file.type.startsWith('image/')) {
+                                                onToast('File bukti harus berupa gambar', 'error');
+                                                event.target.value = '';
+                                                return;
+                                            }
+
+                                            setManualPointForm((prev) => {
+                                                if (prev.evidencePreview?.startsWith('blob:')) {
+                                                    URL.revokeObjectURL(prev.evidencePreview);
+                                                }
+                                                return {
+                                                    ...prev,
+                                                    evidence: file,
+                                                    evidencePreview: URL.createObjectURL(file),
+                                                };
+                                            });
+                                            event.target.value = '';
+                                        }}
+                                    />
+                                </label>
+                                {manualPointForm.evidencePreview && (
+                                    <button
+                                        type="button"
+                                        className="room-photo-delete-btn"
+                                        disabled={manualPointSubmitting}
+                                        onClick={() => {
+                                            setManualPointForm((prev) => {
+                                                if (prev.evidencePreview?.startsWith('blob:')) {
+                                                    URL.revokeObjectURL(prev.evidencePreview);
+                                                }
+                                                return {
+                                                    ...prev,
+                                                    evidence: null,
+                                                    evidencePreview: '',
+                                                };
+                                            });
+                                        }}
+                                    >
+                                        Hapus Bukti
+                                    </button>
+                                )}
+                            </div>
+                            <small className="manual-point-evidence-hint">
+                                Format: JPG, JPEG, PNG, atau WEBP. Maksimal 3 MB.
+                            </small>
+                        </div>
                     </div>
                     <button
                         type="submit"

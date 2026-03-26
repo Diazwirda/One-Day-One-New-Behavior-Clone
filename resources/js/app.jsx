@@ -1,4 +1,4 @@
-﻿import './bootstrap';
+﻿﻿import './bootstrap';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, useLocation, useNavigate } from 'react-router-dom';
@@ -521,7 +521,6 @@ function AppShell() {
         setInRoomExperience(false);
         navigate('/login', { replace: true });
     };
-
     useEffect(() => {
         if (!toast.msg) return;
         const timer = setTimeout(() => setToast({ msg: '', type: 'success' }), 2800);
@@ -3874,10 +3873,10 @@ function AdminPage({ api, onToast }) {
                     {!rulesLoading && rules.map((rule) => (
                         <div key={rule.id} className="history-item">
                             <div className="between">
-                                <div>
+                                <div className="rule-row-content">
                                     <strong>{rule.name}</strong>
                                     <small className="rule-row-meta">{rule.category || '-'}</small>
-                                    <small className="rule-row-meta">{rule.description || '-'}</small>
+                                    <small className="rule-row-meta rule-row-description">{rule.description || '-'}</small>
                                 </div>
                                 <div className="rule-row-actions">
                                     <button

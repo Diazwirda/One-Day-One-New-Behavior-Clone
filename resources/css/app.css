@@ -60,6 +60,7 @@ body {
     -webkit-font-smoothing: antialiased;
 }
 
+
 /* ══════════════════════════════════════════════
    LAYOUT
 ══════════════════════════════════════════════ */
@@ -273,6 +274,7 @@ body {
     gap: 12px;
 }
 
+
 .topbar-action-menu {
     position: relative;
 }
@@ -335,6 +337,7 @@ body {
 .desktop-topbar-avatar {
     display: none;
 }
+
 
 .mobile-profile-menu {
     display: none;
@@ -2670,9 +2673,9 @@ button {
 }
 
 .reject-btn {
-    background: rgba(239, 68, 68, 0.08);
-    color: var(--red);
-    border: 1.5px solid rgba(239, 68, 68, 0.2);
+    background: #d12323;
+    color: #fff;
+    border: 1.5px solid #d12323;
     border-radius: 8px;
     padding: 7px 16px;
     font-size: 13px;
@@ -2681,7 +2684,8 @@ button {
 }
 
 .reject-btn:hover {
-    background: var(--red);
+    background: #ab1c1c;
+    border-color: #ab1c1c;
     color: #fff;
 }
 
@@ -3697,9 +3701,26 @@ button {
     font-size: 12px;
 }
 
+.rule-row-content {
+    flex: 1;
+    min-width: 0;
+    max-width: min(100%, calc(100% - 220px));
+}
+
 .rule-row-meta {
     display: block;
     color: var(--muted);
+    overflow-wrap: anywhere;
+}
+
+.rule-row-description {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.5;
+    margin-top: 2px;
 }
 
 .rule-row-actions {
@@ -3707,22 +3728,24 @@ button {
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
+    flex-shrink: 0;
 }
 
 .edit-btn {
-    background: rgba(37, 99, 235, 0.08);
-    color: var(--primary);
-    border: 1.5px solid rgba(37, 99, 235, 0.2);
+    background: linear-gradient(135deg, #15803d, #16a34a);
+    color: #fff;
+    border: 1.5px solid transparent;
     border-radius: 8px;
     padding: 7px 16px;
     font-size: 13px;
     font-weight: 700;
     transition: all 0.2s;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12);
 }
 
 .edit-btn:hover {
-    background: var(--primary);
-    color: #fff;
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgba(22, 163, 74, 0.35);
 }
 
 .edit-btn:disabled,
@@ -3745,6 +3768,14 @@ button {
     .rule-row-actions {
         width: 100%;
         justify-content: flex-end;
+    }
+
+    .rule-row-content {
+        max-width: 100%;
+    }
+
+    .rule-row-description {
+        -webkit-line-clamp: 4;
     }
 }
 

@@ -1,0 +1,38 @@
+/* ══════════════════════════════════════════════
+   FILTERS
+══════════════════════════════════════════════ */
+.filter-row {
+    display: grid;
+    gap: 10px;
+    grid-template-columns: repeat(2, 1fr);
+    padding: 14px 20px 0;
+}
+
+.leaderboard-filter-row {
+    grid-template-columns: repeat(3, 1fr);
+}
+
+.verification-filter-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(140px, 180px);
+}
+
+.verification-filter-row .vh-clear-btn {
+    width: 100%;
+}
+
+.leaderboard-time-row {
+    display: grid;
+    gap: 10px;
+    padding: 10px 20px 0;
+}
+
+.leaderboard-time-row.weekly {
+    grid-template-columns: repeat(3, 1fr);
+}
+
+.leaderboard-time-row.single {
+    grid-template-columns: minmax(0, 360px);
+}
+
+/* ══════════════════════════════════════════════
+   RULES CARD

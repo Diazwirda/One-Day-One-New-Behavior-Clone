@@ -1,0 +1,137 @@
+.photo-picker {
+    display: grid;
+    gap: 0;
+}
+
+.pp-icon-wrap {
+    display: flex;
+    justify-content: center;
+    padding: 32px 20px 16px;
+}
+
+.pp-icon-circle {
+    width: 88px;
+    height: 88px;
+    border-radius: 50%;
+    background: #f9c9db;
+    display: grid;
+    place-items: center;
+    color: var(--ink);
+    box-shadow: 0 8px 24px rgba(26, 54, 48, 0.2);
+}
+
+.pp-icon-circle svg {
+    width: 40px;
+    height: 40px;
+}
+
+.pp-text {
+    text-align: center;
+    padding: 0 24px 24px;
+}
+
+.pp-text h2 {
+    font-size: 21px;
+    font-weight: 800;
+    color: var(--ink);
+    margin-bottom: 8px;
+}
+
+.pp-text p {
+    font-size: 14px;
+    color: var(--muted);
+    line-height: 1.6;
+}
+
+.pp-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 0 24px 24px;
+}
+
+.pp-camera-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 15px 22px;
+    background: #f9c9db;
+    color: var(--ink);
+    border: none;
+    border-radius: var(--radius-sm);
+    font-size: 16px;
+    font-weight: 700;
+    box-shadow: 0 4px 14px rgba(26, 54, 48, 0.2);
+    transition: all 0.2s;
+}
+
+.pp-camera-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 20px rgba(26, 54, 48, 0.28);
+}
+
+.pp-gallery-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 14px 22px;
+    background: var(--surface);
+    color: var(--ink);
+    border: 1.5px solid var(--ink);
+    border-radius: var(--radius-sm);
+    font-size: 15px;
+    font-weight: 600;
+    transition: all 0.2s;
+}
+
+.pp-gallery-btn:hover {
+    background: #f1f5f3;
+    border-color: var(--ink);
+}
+
+.pp-skip-btn {
+    background: transparent;
+    border: none;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 500;
+    padding: 8px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    transition: color 0.15s;
+}
+
+.pp-skip-btn:hover {
+    color: var(--ink);
+}
+
+.pp-rules {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    padding: 0 24px 24px;
+    flex-wrap: wrap;
+}
+
+.pp-rule-item {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 12px;
+    border-radius: 999px;
+}
+
+.pp-red {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.pp-green {
+    background: #dcfce7;
+    color: #166534;
+}
+
+/* ══════════════════════════════════════════════
+   SPOTTING MODAL – STEP 2 (Form)
+══════════════════════════════════════════════ */

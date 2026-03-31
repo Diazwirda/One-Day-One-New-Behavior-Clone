@@ -1,0 +1,141 @@
+.spot-form-step {
+    display: grid;
+}
+
+/* ── Photo Previews ── */
+.photo-preview-grid {
+    display: flex;
+    gap: 10px;
+    padding: 16px 20px;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--line);
+    background: #f8faff;
+}
+
+.photo-preview-item {
+    position: relative;
+    width: 90px;
+    height: 90px;
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    border: 2px solid var(--line);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    flex-shrink: 0;
+}
+
+.photo-preview-item img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.photo-remove-btn {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: rgba(15, 23, 42, 0.75);
+    border: none;
+    color: #fff;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: background 0.15s;
+}
+
+.photo-remove-btn:hover {
+    background: var(--red);
+}
+
+.photo-add-more {
+    width: 90px;
+    height: 90px;
+    border-radius: var(--radius-sm);
+    background: #eff6ff;
+    border: 2px dashed #93c5fd;
+    color: var(--primary);
+    display: grid;
+    place-items: center;
+    flex-direction: column;
+    font-size: 24px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s;
+    line-height: 1;
+}
+
+.photo-add-more small {
+    font-size: 11px;
+    font-weight: 600;
+    display: block;
+    margin-top: 2px;
+}
+
+.photo-add-more:hover {
+    background: #dbeafe;
+    border-color: var(--primary);
+}
+
+.add-photo-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin: 16px 20px;
+    padding: 20px;
+    border: 2px dashed #bfdbfe;
+    border-radius: var(--radius-sm);
+    background: #f0f6ff;
+    color: var(--primary);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.add-photo-placeholder:hover {
+    background: #dbeafe;
+    border-color: var(--primary);
+}
+
+/* ── Password Field with Eye Toggle ── */
+.password-field {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.password-field input {
+    flex: 1;
+    padding-right: 44px !important;
+}
+
+.password-toggle-btn {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px;
+    border-radius: 6px;
+    transition: color 0.15s, background 0.15s;
+    line-height: 0;
+}
+
+.password-toggle-btn:hover {
+    color: var(--primary);
+    background: var(--primary-light);
+}
+
+/* ══════════════════════════════════════════════
+   HISTORY / REPORTS
+══════════════════════════════════════════════ */

@@ -1,0 +1,251 @@
+/* ═══════════════════════════════════════
+   WEBCAM MODAL
+═══════════════════════════════════════ */
+.webcam-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+    background: #000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    animation: fadeIn 0.2s ease;
+}
+
+.webcam-modal {
+    width: 100%;
+    height: 100%;
+    max-width: 560px;
+    max-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    background: #0a0a0a;
+    position: relative;
+    overflow: hidden;
+}
+
+.webcam-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(8px);
+    z-index: 10;
+    position: relative;
+}
+
+.wcam-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: 0.01em;
+}
+
+.wcam-close-btn,
+.wcam-flip-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.12);
+    border: none;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.wcam-close-btn:hover,
+.wcam-flip-btn:hover {
+    background: rgba(255, 255, 255, 0.22);
+}
+
+/* ── Viewfinder ── */
+.webcam-viewfinder {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    background: #111;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.webcam-video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.webcam-video.mirrored {
+    transform: scaleX(-1);
+}
+
+/* Viewfinder corner guides */
+.vf-corner {
+    position: absolute;
+    width: 28px;
+    height: 28px;
+    border-color: rgba(255, 255, 255, 0.7);
+    border-style: solid;
+    border-width: 0;
+}
+
+.vf-tl {
+    top: 20px;
+    left: 20px;
+    border-top-width: 3px;
+    border-left-width: 3px;
+    border-radius: 4px 0 0 0;
+}
+
+.vf-tr {
+    top: 20px;
+    right: 20px;
+    border-top-width: 3px;
+    border-right-width: 3px;
+    border-radius: 0 4px 0 0;
+}
+
+.vf-bl {
+    bottom: 20px;
+    left: 20px;
+    border-bottom-width: 3px;
+    border-left-width: 3px;
+    border-radius: 0 0 0 4px;
+}
+
+.vf-br {
+    bottom: 20px;
+    right: 20px;
+    border-bottom-width: 3px;
+    border-right-width: 3px;
+    border-radius: 0 0 4px 0;
+}
+
+/* Flash effect */
+.wcam-flash {
+    position: absolute;
+    inset: 0;
+    background: #fff;
+    z-index: 20;
+    animation: flash 0.3s ease forwards;
+    pointer-events: none;
+}
+
+@keyframes flash {
+    0% {
+        opacity: 0.9;
+    }
+
+    100% {
+        opacity: 0;
+    }
+}
+
+/* Loading / Error state */
+.webcam-loading,
+.webcam-error {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    color: rgba(255, 255, 255, 0.8);
+    font-size: 14px;
+    text-align: center;
+    padding: 24px;
+    z-index: 5;
+}
+
+.webcam-error span {
+    font-size: 42px;
+}
+
+.webcam-error p {
+    color: rgba(255, 255, 255, 0.7);
+    line-height: 1.5;
+}
+
+/* ── Capture Button ── */
+.webcam-footer {
+    padding: 24px 20px 32px;
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    position: relative;
+}
+
+.wcam-hint {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.5);
+    text-align: center;
+    flex: 1;
+}
+
+.capture-btn {
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    background: transparent;
+    border: 3px solid rgba(255, 255, 255, 0.85);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.12s, border-color 0.2s;
+    flex-shrink: 0;
+}
+
+.capture-btn:hover {
+    transform: scale(1.05);
+    border-color: #fff;
+}
+
+.capture-btn:active {
+    transform: scale(0.93);
+}
+
+.capture-btn-disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.capture-ring {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.12s, background 0.2s;
+}
+
+.capture-btn:hover .capture-ring {
+    background: #f0f0f0;
+}
+
+.capture-btn:active .capture-ring {
+    transform: scale(0.88);
+}
+
+.capture-dot {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid rgba(0, 0, 0, 0.1);
+}
+
+/* ══════════════════════════════════════════════
+   VERIFICATION HISTORY — FILTER BAR

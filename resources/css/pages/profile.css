@@ -1,0 +1,136 @@
+.profile-grid {}
+
+.profile-summary-card {
+    padding-bottom: 20px;
+}
+
+.profile-summary-card .card-header {
+    padding-bottom: 8px;
+}
+
+.profile-avatar-wrap {
+    display: flex;
+    justify-content: center;
+    padding: 24px 20px 12px;
+    position: relative;
+}
+
+.profile-avatar-trigger {
+    border: none;
+    background: transparent;
+    padding: 0;
+    border-radius: 50%;
+    cursor: zoom-in;
+    line-height: 0;
+}
+
+.profile-avatar-trigger:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 3px;
+}
+
+.profile-avatar-ring {
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    border: 3px solid var(--primary);
+    overflow: hidden;
+    box-shadow: 0 6px 20px rgba(37, 99, 235, 0.25);
+}
+
+.profile-avatar-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.profile-avatar-initials {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(135deg, #c7d2fe, #e0e7ff);
+    font-size: 32px;
+    font-weight: 800;
+    color: var(--primary-dark);
+}
+
+.photo-upload-btn {
+    position: absolute;
+    bottom: 10px;
+    right: calc(50% - 56px);
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: var(--primary);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.35);
+    transition: all 0.15s;
+}
+
+.photo-upload-btn:hover {
+    background: var(--primary-dark);
+    transform: scale(1.1);
+}
+
+.photo-upload-btn svg {
+    width: 14px;
+    height: 14px;
+}
+
+.photo-delete-btn {
+    position: absolute;
+    bottom: 10px;
+    left: calc(50% - 56px);
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: var(--red);
+    color: #fff;
+    border: none;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(220, 38, 38, 0.35);
+    transition: all 0.15s;
+}
+
+.photo-delete-btn:hover:not(:disabled) {
+    background: #b91c1c;
+    transform: scale(1.1);
+}
+
+.photo-delete-btn:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+}
+
+.photo-delete-btn svg {
+    width: 13px;
+    height: 13px;
+}
+
+.profile-name {
+    text-align: center;
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--ink);
+    margin-bottom: 4px;
+}
+
+.profile-dept {
+    text-align: center;
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 16px;
+}
+
+.profile-summary-card .stat-row {
+    padding: 0 20px;
+}
+
+/* ══════════════════════════════════════════════
+   AUTH SCREEN

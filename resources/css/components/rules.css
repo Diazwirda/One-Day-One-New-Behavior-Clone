@@ -1,0 +1,52 @@
+/* ══════════════════════════════════════════════
+   RULES CARD
+══════════════════════════════════════════════ */
+.rules-card {
+    background: #ffffff;
+    border: 2px solid var(--outline);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+}
+
+.rules-title {
+    font-size: 14px;
+    font-weight: 700;
+    margin-bottom: 10px;
+    color: var(--ink);
+}
+
+.rules-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.rules-list li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--ink);
+}
+
+.rule-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.rule-dot.red {
+    background: var(--accent-pink);
+}
+
+.rule-dot.green {
+    background: var(--primary);
+}
+
+.rule-dot.blue {
+    background: var(--primary-light);
+}
+
+/* ══════════════════════════════════════════════

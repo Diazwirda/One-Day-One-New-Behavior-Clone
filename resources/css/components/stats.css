@@ -1,0 +1,84 @@
+/* ══════════════════════════════════════════════
+   STAT CARDS
+══════════════════════════════════════════════ */
+.stat-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+}
+
+.stat-row.stat-row-admin {
+    grid-template-columns: repeat(4, 1fr);
+}
+
+.stat-card {
+    background: var(--surface);
+    border-radius: var(--radius-sm);
+    padding: 18px 16px;
+    text-align: left;
+    display: grid;
+    grid-template-columns: 34px 1fr;
+    column-gap: 10px;
+    align-items: center;
+    border: 2px solid var(--outline);
+    box-shadow: var(--card-shadow);
+    transition: all 0.2s;
+}
+
+.stat-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--card-shadow-hover);
+}
+
+.stat-emoji {
+    font-size: 22px;
+    display: block;
+    margin-bottom: 0;
+    grid-row: span 2;
+}
+
+.stat-num {
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    margin: 0;
+}
+
+.stat-label {
+    font-size: 11px;
+    color: var(--ink);
+    font-weight: 600;
+    margin-top: 2px;
+}
+
+.stat-blue .stat-num {
+    color: var(--ink);
+}
+
+.stat-purple .stat-num {
+    color: var(--ink);
+}
+
+.stat-amber .stat-num {
+    color: var(--ink);
+}
+
+.stat-red .stat-num {
+    color: var(--ink);
+}
+
+.stat-blue {
+    background: var(--primary-light);
+}
+
+.stat-amber {
+    background: var(--primary);
+}
+
+.stat-red {
+    background: var(--accent-pink);
+}
+
+.stat-purple {
+    background: #ffffff;
+}

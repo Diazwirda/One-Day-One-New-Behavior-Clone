@@ -1,0 +1,21 @@
+/* ══════════════════════════════════════════════
+   RESET & BASE
+══════════════════════════════════════════════ */
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    font-family: var(--font-sans);
+    color: var(--body);
+    background: var(--bg);
+    background-image:
+        radial-gradient(ellipse at 8% 0%, rgba(171, 240, 249, 0.5) 0%, transparent 55%),
+        radial-gradient(ellipse at 92% 100%, rgba(249, 201, 219, 0.4) 0%, transparent 55%);
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+}

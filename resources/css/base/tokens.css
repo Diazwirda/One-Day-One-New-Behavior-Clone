@@ -1,0 +1,27 @@
+/* ══════════════════════════════════════════════
+   DESIGN TOKENS
+══════════════════════════════════════════════ */
+:root {
+    --primary: #82eda6;
+    --primary-dark: #1a3630;
+    --primary-light: #abf0f9;
+    --accent-pink: #f9c9db;
+    --navy: #1a3630;
+    --navy-dark: #1a3630;
+    --amber: #82eda6;
+    --amber-light: #abf0f9;
+    --red: #f9c9db;
+    --green: #82eda6;
+    --purple: #abf0f9;
+    --ink: #1a3630;
+    --body: #1f2f2b;
+    --muted: rgba(26, 54, 48, 0.65);
+    --line: rgba(26, 54, 48, 0.25);
+    --surface: #ffffff;
+    --bg: #fafafa;
+    --outline: #1a3630;
+    --card-shadow: 0 8px 18px rgba(26, 54, 48, 0.08);
+    --card-shadow-hover: 0 12px 26px rgba(26, 54, 48, 0.12);
+    --radius: 18px;
+    --radius-sm: 12px;
+}

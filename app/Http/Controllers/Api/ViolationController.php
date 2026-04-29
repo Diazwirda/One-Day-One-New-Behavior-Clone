@@ -13,6 +13,8 @@ use Illuminate\Validation\Rule;
 
 class ViolationController extends Controller
 {
+    private const MAX_PHOTO_SIZE_KB = 5120;
+
     public function __construct(private readonly BunnyStorageService $bunnyStorage)
     {
     }
@@ -62,13 +64,14 @@ class ViolationController extends Controller
             ],
             'description' => ['nullable', 'string', 'max:1200'],
             'photos' => ['required', 'array', 'min:1', 'max:3'],
-            'photos.*' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
+            'photos.*' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:' . self::MAX_PHOTO_SIZE_KB],
         ], [
             'rule_id.required' => 'Pilih jenis lupa terlebih dahulu.',
             'violator_id.required' => 'Pilih teman terlebih dahulu.',
             'violator_id.exists' => 'User admin tidak bisa dipilih untuk dilaporkan.',
             'photos.required' => 'Foto wajib diisi sebelum kirim spotting.',
             'photos.min' => 'Foto wajib diisi sebelum kirim spotting.',
+            'photos.*.max' => 'Ukuran foto maksimal 5 MB per file.',
         ]);
 
         $photoPaths = [];

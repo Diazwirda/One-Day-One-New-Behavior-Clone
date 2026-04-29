@@ -17,7 +17,7 @@ Sistem website pelaporan pelanggaran internal kantor.
   - Manajemen user
   - Verifikasi laporan
   - CRUD master rules
-  - Export laporan ke Excel (CSV) dan PDF-ready (HTML printable)
+  - Export laporan ke Excel (.xlsx) dan PDF-ready (HTML printable)
 
 ## Setup
 1. Install dependency:

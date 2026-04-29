@@ -62,6 +62,7 @@ Route::middleware('jwt.auth')->group(function () {
             Route::post('/users/{user}/points', [AdminController::class, 'addPoints']);
             Route::get('/reports/pending', [AdminController::class, 'pendingReports']);
             Route::get('/reports/history', [AdminController::class, 'verificationHistory']);
+            Route::get('/report-summary', [AdminController::class, 'reportSummary']);
             Route::patch('/violations/{violation}/status', [ViolationController::class, 'updateStatus']);
 
             Route::post('/rules', [RuleController::class, 'store']);

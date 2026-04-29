@@ -23,6 +23,16 @@
     gap: 14px;
 }
 
+.report-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.report-summary-grid .stat-card {
+    min-height: 94px;
+}
+
 .manual-point-row {
     grid-template-columns: minmax(0, 1.6fr) minmax(220px, 0.9fr);
     align-items: end;
@@ -96,6 +106,48 @@
     flex-wrap: wrap;
 }
 
+.report-breakdown {
+    display: grid;
+    gap: 10px;
+}
+
+.report-breakdown-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.report-breakdown-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #fff;
+}
+
+.report-breakdown-row strong,
+.report-breakdown-row small,
+.report-breakdown-row span {
+    display: block;
+}
+
+.report-breakdown-row small {
+    margin-top: 3px;
+    color: var(--muted);
+}
+
+.report-breakdown-row span {
+    white-space: nowrap;
+    font-weight: 700;
+    color: var(--ink);
+}
+
 /* ── Download Buttons ── */
 .dl-btn {
     display: inline-flex;
@@ -155,6 +207,10 @@
         grid-template-columns: 1fr;
     }
 
+    .report-summary-grid {
+        grid-template-columns: 1fr;
+    }
+
     .report-dl-row {
         flex-direction: column;
     }
@@ -162,5 +218,11 @@
     .dl-btn {
         min-width: unset;
         width: 100%;
+    }
+
+    .report-breakdown-header,
+    .report-breakdown-row {
+        align-items: flex-start;
+        flex-direction: column;
     }
 }

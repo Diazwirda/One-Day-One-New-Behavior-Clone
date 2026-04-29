@@ -114,9 +114,13 @@ class AuthController extends Controller
         }
 
         if (!$this->isSuccessfulSlimrichResponse($loginResponse)) {
+            if ($fallback = $this->fallbackToLocalUserOnRemoteFailure($loginResponse, $email, $password)) {
+                return $fallback;
+            }
+
             return response()->json([
-                'message' => $this->errorMessage($loginResponse->json(), 'Email atau password salah'),
-            ], $this->safeStatus($loginResponse));
+                'message' => $this->safeRemoteAuthMessage($loginResponse, 'Email atau password salah'),
+            ], $this->safeClientStatus($loginResponse));
         }
 
         $loginPayload = $loginResponse->json();
@@ -134,9 +138,13 @@ class AuthController extends Controller
         }
 
         if (!$this->isSuccessfulSlimrichResponse($meResponse)) {
+            if ($fallback = $this->fallbackToLocalUserOnRemoteFailure($meResponse, $email, $password)) {
+                return $fallback;
+            }
+
             return response()->json([
-                'message' => $this->errorMessage($meResponse->json(), 'Gagal mengambil profil akun'),
-            ], $this->safeStatus($meResponse));
+                'message' => $this->safeRemoteAuthMessage($meResponse, 'Gagal mengambil profil akun'),
+            ], $this->safeClientStatus($meResponse));
         }
 
         $remoteUser = $this->extractUser($meResponse->json(), $loginPayload);
@@ -285,6 +293,17 @@ class AuthController extends Controller
         return $status >= 400 ? $status : 422;
     }
 
+    private function safeClientStatus(Response $response): int
+    {
+        $status = $this->safeStatus($response);
+
+        if ($status >= 500) {
+            return 502;
+        }
+
+        return $status;
+    }
+
     private function extractToken(mixed $payload): ?string
     {
         $token = data_get($payload, 'token')
@@ -335,6 +354,51 @@ class AuthController extends Controller
         }
 
         return trim($message);
+    }
+
+    private function safeRemoteAuthMessage(Response $response, string $fallback): string
+    {
+        $message = $this->errorMessage($response->json(), $fallback);
+
+        if ($response->serverError() || $this->looksLikeInternalFrameworkError($message)) {
+            return 'Server autentikasi sedang bermasalah. Silakan coba lagi beberapa saat lagi.';
+        }
+
+        return $message;
+    }
+
+    private function looksLikeInternalFrameworkError(?string $message): bool
+    {
+        if (!is_string($message)) {
+            return false;
+        }
+
+        $normalized = strtolower(trim($message));
+
+        return str_contains($normalized, 'call to undefined method')
+            || str_contains($normalized, 'symfony\\component\\')
+            || str_contains($normalized, 'laravel\\')
+            || str_contains($normalized, 'stack trace')
+            || str_contains($normalized, 'app\\models\\user::tokens');
+    }
+
+    private function fallbackToLocalUserOnRemoteFailure(Response $response, string $email, string $password)
+    {
+        if (!$response->serverError() && !$this->looksLikeInternalFrameworkError($this->errorMessage($response->json(), ''))) {
+            return null;
+        }
+
+        $user = User::where('email', $email)->first();
+        if (!$user || !Hash::check($password, (string) $user->password)) {
+            return null;
+        }
+
+        $user = $this->clearLoginPhoto($user);
+
+        return response()->json([
+            'token' => $this->tokenFor($user),
+            'user' => $user,
+        ]);
     }
 
     private function tokenFor(User $user): string

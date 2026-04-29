@@ -66,6 +66,7 @@ function SearchableSelect({
             <button
                 type="button"
                 className={`search-select-trigger ${value ? '' : 'is-placeholder'}`}
+                title={selectedOption?.label || placeholder}
                 onClick={() => {
                     if (disabled) return;
                     setOpen((prev) => !prev);

@@ -1,15 +1,19 @@
 .spot-form-step {
     display: grid;
+    min-width: 0;
 }
 
-/* ── Photo Previews ── */
+.photo-preview-section {
+    display: grid;
+    border-bottom: 1px solid var(--line);
+    background: #f8faff;
+}
+
 .photo-preview-grid {
     display: flex;
     gap: 10px;
     padding: 16px 20px;
     flex-wrap: wrap;
-    border-bottom: 1px solid var(--line);
-    background: #f8faff;
 }
 
 .photo-preview-item {
@@ -101,7 +105,19 @@
     border-color: var(--primary);
 }
 
-/* ── Password Field with Eye Toggle ── */
+.photo-upload-hint {
+    margin: 0;
+    padding: 0 20px 16px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--muted);
+}
+
+.photo-upload-hint-intro {
+    padding: 0 24px;
+    text-align: center;
+}
+
 .password-field {
     position: relative;
     display: flex;
@@ -135,7 +151,3 @@
     color: var(--primary);
     background: var(--primary-light);
 }
-
-/* ══════════════════════════════════════════════
-   HISTORY / REPORTS
-══════════════════════════════════════════════ */

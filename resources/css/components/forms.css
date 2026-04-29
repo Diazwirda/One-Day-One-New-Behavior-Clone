@@ -83,6 +83,7 @@ textarea {
 
 .search-select {
     position: relative;
+    min-width: 0;
 }
 
 .search-select.disabled {
@@ -96,6 +97,7 @@ textarea {
 
 .search-select-trigger {
     width: 100%;
+    max-width: 100%;
     min-height: 46px;
     border: 1.5px solid var(--line);
     border-radius: var(--radius-sm);
@@ -108,6 +110,7 @@ textarea {
     gap: 12px;
     text-align: left;
     transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+    overflow: hidden;
 }
 
 .search-select.open .search-select-trigger,
@@ -122,12 +125,15 @@ textarea {
 }
 
 .search-select-value {
+    flex: 1;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
 .search-select-caret {
+    flex-shrink: 0;
     color: var(--muted);
     transition: transform 0.2s ease;
 }
@@ -164,6 +170,7 @@ textarea {
 
 .search-select-option {
     width: 100%;
+    max-width: 100%;
     border: 1px solid transparent;
     border-radius: 10px;
     background: #fff;
@@ -172,6 +179,8 @@ textarea {
     font-size: 13px;
     font-weight: 500;
     text-align: left;
+    white-space: normal;
+    word-break: break-word;
     transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 

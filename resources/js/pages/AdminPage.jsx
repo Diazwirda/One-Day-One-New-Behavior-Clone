@@ -3,10 +3,9 @@ import {
     Avatar,
     PAGE_SIZE,
     PaginationControls,
-    storageUrl,
 } from '../shared/core';
+import StatCard from '../components/common/StatCard';
 import SearchableSelect from '../components/spotting/SearchableSelect';
-import ImagePreviewModal from '../components/modals/ImagePreviewModal';
 
 function AdminPage({ api, onToast }) {
     const [users, setUsers] = useState([]);
@@ -44,9 +43,10 @@ function AdminPage({ api, onToast }) {
 
     /* â”€â”€ Report Download State â”€â”€ */
     const [reportPeriod, setReportPeriod] = useState('monthly');
-    const [reportDate, setReportDate] = useState(() => new Date().toISOString().slice(0, 10));
     const [reportMonth, setReportMonth] = useState(() => new Date().toISOString().slice(0, 7));
     const [reportYear, setReportYear] = useState(() => String(new Date().getFullYear()));
+    const [reportSummary, setReportSummary] = useState(null);
+    const [reportLoading, setReportLoading] = useState(true);
     const [downloading, setDownloading] = useState(null); // 'excel' | 'pdf' | null
 
     const loadUsers = (targetPage = usersPage) => {
@@ -206,6 +206,39 @@ function AdminPage({ api, onToast }) {
         return () => window.clearTimeout(timer);
     }, [editingRuleId]);
 
+    const reportParams = useMemo(() => {
+        const params = { period: reportPeriod };
+        if (reportPeriod === 'monthly') {
+            params.month = reportMonth;
+        } else {
+            params.year = reportYear;
+        }
+
+        return params;
+    }, [reportMonth, reportPeriod, reportYear]);
+
+    useEffect(() => {
+        let active = true;
+        setReportLoading(true);
+
+        api.get('/admin/report-summary', { params: reportParams })
+            .then((res) => {
+                if (!active) return;
+                setReportSummary(res.data || null);
+            })
+            .catch(() => {
+                if (!active) return;
+                setReportSummary(null);
+            })
+            .finally(() => {
+                if (active) setReportLoading(false);
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [api, reportParams]);
+
     const resetRuleForm = () => {
         setRuleForm({ name: '', description: '', category: 'Internal Behavior' });
         setEditingRuleId(null);
@@ -306,29 +339,22 @@ function AdminPage({ api, onToast }) {
     };
 
     /* â”€â”€ Download Handler â”€â”€ */
+    const formatCount = (value) => Number(value || 0).toLocaleString('id-ID');
+
     const downloadReport = async (format) => {
         if (downloading) return;
         setDownloading(format);
 
-        const params = { format, period: reportPeriod };
-        if (reportPeriod === 'daily') params.date = reportDate;
-        if (reportPeriod === 'monthly') params.month = reportMonth;
-        if (reportPeriod === 'yearly') params.year = reportYear;
-
         const endpoint = format === 'excel' ? '/admin/export/excel' : '/admin/export/pdf';
-        const ext = format === 'excel' ? 'csv' : 'pdf';
-        const label = reportPeriod === 'daily'
-            ? reportDate
-            : reportPeriod === 'monthly'
-                ? reportMonth
-                : reportYear;
+        const ext = format === 'excel' ? 'xlsx' : 'pdf';
+        const label = reportPeriod === 'monthly' ? reportMonth : reportYear;
 
         try {
-            const res = await api.get(endpoint, { params, responseType: 'blob' });
+            const res = await api.get(endpoint, { params: reportParams, responseType: 'blob' });
             const url = URL.createObjectURL(res.data);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `laporan-poin-${reportPeriod}-${label}.${ext}`;
+            a.download = `laporan-aktivitas-admin-${reportPeriod}-${label}.${ext}`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
@@ -557,13 +583,13 @@ function AdminPage({ api, onToast }) {
                 )}
             </div>
 
-            {/* â”€â”€ Download Laporan Poin â”€â”€ */}
+            {/* â”€â”€ Laporan Aktivitas Admin â”€â”€ */}
             <div className="card report-panel">
                 <div className="card-header">
-                    <h3 className="card-title">📊 Download Laporan Poin</h3>
+                    <h3 className="card-title">📊 Laporan Aktivitas Admin</h3>
                 </div>
                 <div className="report-body">
-                    <p className="report-hint">Pilih periode dan format file, lalu unduh laporan poin karyawan.</p>
+                    <p className="report-hint">Laporan menampilkan jumlah spotting tervalidasi dan user baru yang bergabung pada periode yang dipilih.</p>
 
                     {/* Filter Row */}
                     <div className="report-filter-row">
@@ -571,24 +597,16 @@ function AdminPage({ api, onToast }) {
                         <div className="field-group">
                             <label>Periode</label>
                             <select value={reportPeriod} onChange={(e) => setReportPeriod(e.target.value)}>
-                                <option value="daily">Harian</option>
                                 <option value="monthly">Bulanan</option>
                                 <option value="yearly">Tahunan</option>
                             </select>
                         </div>
 
-                        {/* Conditional Date Picker */}
                         <div className="field-group">
-                            <label>
-                                {reportPeriod === 'daily' ? 'Tanggal' : reportPeriod === 'monthly' ? 'Bulan' : 'Tahun'}
-                            </label>
-                            {reportPeriod === 'daily' && (
-                                <input type="date" value={reportDate} onChange={(e) => setReportDate(e.target.value)} />
-                            )}
-                            {reportPeriod === 'monthly' && (
+                            <label>{reportPeriod === 'monthly' ? 'Bulan' : 'Tahun'}</label>
+                            {reportPeriod === 'monthly' ? (
                                 <input type="month" value={reportMonth} onChange={(e) => setReportMonth(e.target.value)} />
-                            )}
-                            {reportPeriod === 'yearly' && (
+                            ) : (
                                 <input
                                     type="number"
                                     value={reportYear}
@@ -601,6 +619,46 @@ function AdminPage({ api, onToast }) {
                         </div>
                     </div>
 
+                    <div className="report-summary-grid">
+                        <StatCard
+                            label="Total spotting tervalidasi"
+                            value={reportSummary?.summary?.total_spotting ?? 0}
+                            emoji="📌"
+                            color="blue"
+                        />
+                        <StatCard
+                            label="User baru bergabung"
+                            value={reportSummary?.summary?.total_new_users ?? 0}
+                            emoji="👥"
+                            color="purple"
+                        />
+                    </div>
+
+                    <div className="report-breakdown">
+                        <div className="report-breakdown-header">
+                            <strong>Rincian {reportSummary?.period === 'yearly' ? 'per bulan' : 'per tanggal'}</strong>
+                            {reportSummary?.label ? <span>{reportSummary.label}</span> : null}
+                        </div>
+                        {reportLoading && [1, 2, 3].map((item) => (
+                            <div key={item} className="skeleton h64" />
+                        ))}
+                        {!reportLoading && reportSummary?.breakdown?.map((item) => (
+                            <div key={item.label} className="report-breakdown-row">
+                                <div>
+                                    <strong>{item.label}</strong>
+                                    <small>{formatCount(item.spotting_count)} spotting</small>
+                                </div>
+                                <span>{formatCount(item.new_user_count)} user baru</span>
+                            </div>
+                        ))}
+                        {!reportLoading && !reportSummary?.breakdown?.length && (
+                            <div className="empty-state">
+                                <span>📄</span>
+                                <p>Belum ada data pada periode ini.</p>
+                            </div>
+                        )}
+                    </div>
+
                     {/* Download Buttons */}
                     <div className="report-dl-row">
                         {/* Excel */}
@@ -608,7 +666,7 @@ function AdminPage({ api, onToast }) {
                             className="dl-btn dl-btn-excel"
                             onClick={() => downloadReport('excel')}
                             disabled={!!downloading}
-                            title="Download sebagai CSV (Excel)"
+                            title="Download sebagai Excel (.xlsx)"
                         >
                             {downloading === 'excel' ? (
                                 <span className="btn-spinner" />
@@ -621,7 +679,7 @@ function AdminPage({ api, onToast }) {
                                     <polyline points="10 9 9 9 8 9" />
                                 </svg>
                             )}
-                            {downloading === 'excel' ? 'Memproses...' : 'Download Excel (CSV)'}
+                            {downloading === 'excel' ? 'Memproses...' : 'Download Excel (.xlsx)'}
                         </button>
 
                         {/* PDF */}
@@ -645,7 +703,7 @@ function AdminPage({ api, onToast }) {
                     </div>
 
                     <p className="report-note">
-                        Catatan: Laporan hanya menghitung spotting yang sudah <strong>diverifikasi</strong>.
+                        Catatan: spotting dihitung dari laporan yang sudah <strong>diverifikasi</strong>, sedangkan user baru dihitung dari tanggal bergabung di room admin saat ini.
                     </p>
                 </div>
             </div>

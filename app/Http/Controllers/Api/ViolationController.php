@@ -39,7 +39,8 @@ class ViolationController extends Controller
         return Violation::with(['rule:id,name', 'reporter:id,name,department,photo', 'violator:id,name,department,photo'])
             ->where('room_id', $room->id)
             ->latest()
-            ->get();
+            ->get()
+            ->each->append('violators');
     }
 
     public function myReports(Request $request)
@@ -50,7 +51,8 @@ class ViolationController extends Controller
             ->where('room_id', $room->id)
             ->where('reporter_id', $request->user()->id)
             ->latest()
-            ->get();
+            ->get()
+            ->each->append('violators');
     }
 
     public function store(Request $request)
@@ -58,8 +60,11 @@ class ViolationController extends Controller
         $room = $request->attributes->get('room');
         $validated = $request->validate([
             'rule_id' => ['required', Rule::exists('rules', 'id')->where(fn ($query) => $query->where('room_id', $room->id)->whereNull('deleted_at'))],
-            'violator_id' => [
+            'violator_ids' => ['required', 'array', 'min:1'],
+            'violator_ids.*' => [
                 'required',
+                'integer',
+                'distinct',
                 Rule::exists('room_members', 'user_id')->where(fn ($query) => $query->where('room_id', $room->id)->where('role', '!=', 'admin')),
             ],
             'description' => ['nullable', 'string', 'max:1200'],
@@ -67,8 +72,9 @@ class ViolationController extends Controller
             'photos.*' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:' . self::MAX_PHOTO_SIZE_KB],
         ], [
             'rule_id.required' => 'Pilih jenis lupa terlebih dahulu.',
-            'violator_id.required' => 'Pilih teman terlebih dahulu.',
-            'violator_id.exists' => 'User admin tidak bisa dipilih untuk dilaporkan.',
+            'violator_ids.required' => 'Pilih minimal satu teman terlebih dahulu.',
+            'violator_ids.min' => 'Pilih minimal satu teman terlebih dahulu.',
+            'violator_ids.*.exists' => 'User admin tidak bisa dipilih untuk dilaporkan.',
             'photos.required' => 'Foto wajib diisi sebelum kirim spotting.',
             'photos.min' => 'Foto wajib diisi sebelum kirim spotting.',
             'photos.*.max' => 'Ukuran foto maksimal 5 MB per file.',
@@ -83,9 +89,13 @@ class ViolationController extends Controller
             }
         }
 
+        $violatorIds = array_values(array_unique(array_map('intval', $validated['violator_ids'])));
+
         $violation = Violation::create([
             ...$validated,
             'room_id' => $room->id,
+            'violator_id' => $violatorIds[0],
+            'violator_ids' => $violatorIds,
             'photos' => $photoPaths,
             'reporter_id' => $request->user()->id,
             'status' => 'pending',
@@ -93,7 +103,7 @@ class ViolationController extends Controller
         ]);
 
         return response()->json(
-            $violation->load(['rule:id,name', 'reporter:id,name,department,photo', 'violator:id,name,department,photo']),
+            $violation->load(['rule:id,name', 'reporter:id,name,department,photo', 'violator:id,name,department,photo'])->append('violators'),
             201
         );
     }
@@ -137,18 +147,27 @@ class ViolationController extends Controller
                         'points' => 1,
                     ]);
 
-                    PointLog::create([
-                        'user_id' => $violation->violator_id,
-                        'violation_id' => $violation->id,
-                        'points' => -1,
-                    ]);
+                    foreach ($this->violatorIds($violation) as $violatorId) {
+                        PointLog::create([
+                            'user_id' => $violatorId,
+                            'violation_id' => $violation->id,
+                            'points' => -1,
+                        ]);
+                    }
                 }
 
-                $this->syncUserPoints([$violation->reporter_id, $violation->violator_id]);
+                $this->syncUserPoints([$violation->reporter_id, ...$this->violatorIds($violation)]);
             });
         }
 
-        return response()->json($violation->fresh(['rule:id,name', 'reporter:id,name,department,photo', 'violator:id,name,department,photo']));
+        return response()->json($violation->fresh(['rule:id,name', 'reporter:id,name,department,photo', 'violator:id,name,department,photo'])->append('violators'));
+    }
+
+    private function violatorIds(Violation $violation): array
+    {
+        $ids = $violation->violator_ids ?: [$violation->violator_id];
+
+        return array_values(array_unique(array_filter(array_map('intval', $ids))));
     }
 
     private function ensureRoomViolation(Request $request, Violation $violation): void

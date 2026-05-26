@@ -91,6 +91,10 @@ function VerificationHistoryPage({ api }) {
     const closePhotoViewer = () => setPhotoViewer((prev) => ({ ...prev, open: false }));
     const prevPhoto = () => setPhotoViewer((prev) => ({ ...prev, index: Math.max(prev.index - 1, 0) }));
     const nextPhoto = () => setPhotoViewer((prev) => ({ ...prev, index: Math.min(prev.index + 1, prev.photos.length - 1) }));
+    const violatorNames = (report) => {
+        const people = Array.isArray(report?.violators) && report.violators.length ? report.violators : [report?.violator].filter(Boolean);
+        return people.map((person) => person?.name).filter(Boolean).join(', ') || '-';
+    };
 
     return (
         <div className="page-grid">
@@ -156,7 +160,7 @@ function VerificationHistoryPage({ api }) {
                                 <span className={STATUS_CLASS[report.status]}>{report.status.toUpperCase()}</span>
                             </div>
                             <small className="history-meta">
-                                {report.reporter?.name || '-'} {'->'} {report.violator?.name || '-'} | Diproses {new Date(report.updated_at).toLocaleString('id-ID')}
+                                {report.reporter?.name || '-'} {'->'} {violatorNames(report)} | Diproses {new Date(report.updated_at).toLocaleString('id-ID')}
                             </small>
                             {report.description && <p className="history-desc">{report.description}</p>}
                             {report.status === 'rejected' && report.reject_reason && (

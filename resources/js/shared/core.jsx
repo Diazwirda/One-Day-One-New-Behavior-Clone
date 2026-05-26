@@ -272,6 +272,9 @@ function RejectReasonModal({
 }) {
     if (!open || !report) return null;
 
+    const violators = Array.isArray(report?.violators) && report.violators.length ? report.violators : [report?.violator].filter(Boolean);
+    const violatorNames = violators.map((person) => person?.name).filter(Boolean).join(', ') || '-';
+
     return (
         <div className="modal-overlay" onClick={onClose}>
             <div className="modal-card reject-reason-modal" onClick={(event) => event.stopPropagation()}>
@@ -285,7 +288,7 @@ function RejectReasonModal({
                     <div className="reject-reason-summary">
                         <strong>{report.rule?.name || 'Laporan'}</strong>
                         <small>
-                            {report.reporter?.name || '-'} {'->'} {report.violator?.name || '-'}
+                            {report.reporter?.name || '-'} {'->'} {violatorNames}
                         </small>
                     </div>
                     <div className="field-group">

@@ -161,6 +161,10 @@ function ProfilePage({ api, onUserUpdate, onToast }) {
     const closePhotoViewer = () => setPhotoViewer((prev) => ({ ...prev, open: false }));
     const prevPhoto = () => setPhotoViewer((prev) => ({ ...prev, index: Math.max(prev.index - 1, 0) }));
     const nextPhoto = () => setPhotoViewer((prev) => ({ ...prev, index: Math.min(prev.index + 1, prev.photos.length - 1) }));
+    const violatorNames = (record) => {
+        const people = Array.isArray(record?.violators) && record.violators.length ? record.violators : [record?.violator].filter(Boolean);
+        return people.map((person) => person?.name).filter(Boolean).join(', ') || '-';
+    };
 
     if (!data) return (
         <div className="page-grid">
@@ -292,7 +296,7 @@ function ProfilePage({ api, onUserUpdate, onToast }) {
                                         <span className={STATUS_CLASS[statusKey] || 'badge'}>{statusKey ? statusKey.toUpperCase() : '-'}</span>
                                     </div>
                                     <small className="history-meta">
-                                        {record.violator?.name} - {new Date(record.incident_at).toLocaleString()}
+                                        {violatorNames(record)} - {new Date(record.incident_at).toLocaleString()}
                                     </small>
                                     {record.description && <p className="history-desc">{record.description}</p>}
                                     {statusKey === 'rejected' && record.reject_reason && (

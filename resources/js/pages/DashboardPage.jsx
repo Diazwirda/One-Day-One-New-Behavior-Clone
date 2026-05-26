@@ -115,6 +115,10 @@ function DashboardPage({ api, onOpenSpotting, onToast, isAdmin = false }) {
     const nextPhoto = () => setPhotoViewer((prev) => ({ ...prev, index: Math.min(prev.index + 1, prev.photos.length - 1) }));
     const openLeaderDetail = (user, rank) => setSelectedLeader({ ...user, rank });
     const closeLeaderDetail = () => setSelectedLeader(null);
+    const violatorNames = (report) => {
+        const people = Array.isArray(report?.violators) && report.violators.length ? report.violators : [report?.violator].filter(Boolean);
+        return people.map((person) => person?.name).filter(Boolean).join(', ') || '-';
+    };
 
     return (
         <div className="page-grid">
@@ -207,7 +211,7 @@ function DashboardPage({ api, onOpenSpotting, onToast, isAdmin = false }) {
                                         <span className="badge pending">PENDING</span>
                                     </div>
                                     <small className="history-meta">
-                                        {report.reporter?.name || '-'} {'->'} {report.violator?.name || '-'}
+                                        {report.reporter?.name || '-'} {'->'} {violatorNames(report)}
                                     </small>
                                     {report.description && <p className="history-desc">{report.description}</p>}
                                     {report.photos && report.photos.length > 0 && (

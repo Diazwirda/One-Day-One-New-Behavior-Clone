@@ -133,6 +133,7 @@ class AdminController extends Controller
                 'rule_id' => $systemRule->id,
                 'reporter_id' => $request->user()->id,
                 'violator_id' => $targetUserId,
+                'violator_ids' => [$targetUserId],
                 'description' => $validated['note'] ?? 'Input poin manual oleh admin.',
                 'photos' => $photoPaths,
                 'status' => 'verified',
@@ -170,7 +171,8 @@ class AdminController extends Controller
             ->where('room_id', $roomId)
             ->where('status', 'pending')
             ->latest()
-            ->get();
+            ->get()
+            ->each->append('violators');
     }
 
     public function verificationHistory(Request $request)
@@ -212,9 +214,13 @@ class AdminController extends Controller
                 break;
         }
 
-        return $query->orderByDesc('updated_at')
+        $reports = $query->orderByDesc('updated_at')
             ->orderByDesc('id')
             ->paginate($perPage, ['*'], 'page', $page);
+
+        $reports->getCollection()->each->append('violators');
+
+        return $reports;
     }
 
     private function resolveDateRange(Request $request): array

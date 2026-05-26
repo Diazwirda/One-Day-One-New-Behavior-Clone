@@ -202,6 +202,66 @@ textarea {
     color: var(--muted);
 }
 
+.multi-user-choice {
+    border: 1.5px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: #f8faff;
+    padding: 10px;
+    display: grid;
+    gap: 10px;
+}
+
+.multi-user-choice-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.multi-user-choice-head button {
+    border: none;
+    background: transparent;
+    color: var(--primary);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 2px 0;
+}
+
+.multi-user-choice-list {
+    display: grid;
+    gap: 6px;
+    max-height: 180px;
+    overflow-y: auto;
+}
+
+.multi-user-choice-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: #fff;
+    padding: 9px 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+}
+
+.multi-user-choice-item.active {
+    background: #dbeafe;
+    border-color: #93c5fd;
+    color: #1e40af;
+}
+
+.multi-user-choice-item input {
+    width: 16px;
+    min-height: 16px;
+    padding: 0;
+}
+
 /* ── Buttons ── */
 button {
     font: inherit;

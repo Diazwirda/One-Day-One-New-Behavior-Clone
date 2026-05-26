@@ -141,6 +141,82 @@ function extractErrorMessage(err) {
     return err?.response?.data?.message || err?.message || 'Gagal mengirim spotting';
 }
 
+function MultiUserChoice({ value, options, onChange }) {
+    const [query, setQuery] = useState('');
+    const selectedIds = useMemo(() => value.map((item) => String(item)), [value]);
+    const selectedOptionIds = useMemo(() => new Set(selectedIds), [selectedIds]);
+    const selectedCount = selectedIds.length;
+    const filteredOptions = useMemo(() => {
+        const keyword = query.trim().toLowerCase();
+        const visibleOptions = keyword
+            ? options.filter((option) => String(option.label).toLowerCase().includes(keyword))
+            : options;
+
+        return visibleOptions
+            .map((option, index) => ({ option, index }))
+            .sort((first, second) => {
+                const firstSelected = selectedOptionIds.has(String(first.option.value));
+                const secondSelected = selectedOptionIds.has(String(second.option.value));
+
+                if (firstSelected !== secondSelected) {
+                    return firstSelected ? -1 : 1;
+                }
+
+                return first.index - second.index;
+            })
+            .map(({ option }) => option);
+    }, [options, query, selectedOptionIds]);
+
+    const toggleUser = (nextValue) => {
+        const id = String(nextValue);
+        if (selectedIds.includes(id)) {
+            onChange(selectedIds.filter((item) => item !== id));
+            return;
+        }
+
+        onChange([...selectedIds, id]);
+    };
+
+    return (
+        <div className="multi-user-choice">
+            <div className="multi-user-choice-head">
+                <span>{selectedCount ? `${selectedCount} teman dipilih` : 'Belum ada teman dipilih'}</span>
+                {selectedCount > 0 && (
+                    <button type="button" onClick={() => onChange([])}>
+                        Bersihkan
+                    </button>
+                )}
+            </div>
+            <input
+                type="text"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Cari nama teman..."
+            />
+            <div className="multi-user-choice-list">
+                {filteredOptions.length === 0 ? (
+                    <p className="search-select-empty">Nama teman tidak ditemukan.</p>
+                ) : (
+                    filteredOptions.map((option) => {
+                        const checked = selectedIds.includes(String(option.value));
+
+                        return (
+                            <label key={option.value} className={`multi-user-choice-item ${checked ? 'active' : ''}`}>
+                                <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => toggleUser(option.value)}
+                                />
+                                <span>{option.label}</span>
+                            </label>
+                        );
+                    })
+                )}
+            </div>
+        </div>
+    );
+}
+
 function SpottingModal({ api, isOpen, onClose, onSubmitted, currentUserId }) {
     const galleryInputRef = useRef(null);
 
@@ -153,7 +229,7 @@ function SpottingModal({ api, isOpen, onClose, onSubmitted, currentUserId }) {
     const [error, setError] = useState('');
     const [photos, setPhotos] = useState([]);
     const [photoPreviews, setPhotoPreviews] = useState([]);
-    const [form, setForm] = useState({ rule_id: '', violator_id: '', description: '' });
+    const [form, setForm] = useState({ rule_id: '', violator_ids: [], description: '' });
 
     const userOptions = useMemo(
         () => users.map((user) => ({ value: user.id, label: user.name })),
@@ -177,7 +253,7 @@ function SpottingModal({ api, isOpen, onClose, onSubmitted, currentUserId }) {
         setWebcamOpen(false);
         setProcessingPhotos(false);
         setError('');
-        setForm({ rule_id: '', violator_id: '', description: '' });
+        setForm({ rule_id: '', violator_ids: [], description: '' });
         updatePhotos([]);
     };
 
@@ -259,8 +335,8 @@ function SpottingModal({ api, isOpen, onClose, onSubmitted, currentUserId }) {
             return;
         }
 
-        if (!form.violator_id) {
-            setError('Pilih teman terlebih dahulu.');
+        if (form.violator_ids.length === 0) {
+            setError('Pilih minimal satu teman terlebih dahulu.');
             return;
         }
 
@@ -275,7 +351,7 @@ function SpottingModal({ api, isOpen, onClose, onSubmitted, currentUserId }) {
         try {
             const fd = new FormData();
             fd.append('rule_id', form.rule_id);
-            fd.append('violator_id', form.violator_id);
+            form.violator_ids.forEach((id) => fd.append('violator_ids[]', id));
             fd.append('description', form.description);
             photos.forEach((photo) => fd.append('photos[]', photo));
 
@@ -422,14 +498,11 @@ function SpottingModal({ api, isOpen, onClose, onSubmitted, currentUserId }) {
 
                             <form onSubmit={submit} className="spot-form">
                                 <div className="field-group">
-                                    <label>Pilih Teman</label>
-                                    <SearchableSelect
-                                        value={form.violator_id}
+                                    <label>Pilih Teman yang Tidak Mengaku</label>
+                                    <MultiUserChoice
+                                        value={form.violator_ids}
                                         options={userOptions}
-                                        placeholder="Pilih teman..."
-                                        searchPlaceholder="Cari nama teman..."
-                                        emptyText="Nama teman tidak ditemukan."
-                                        onChange={(nextValue) => setForm((prev) => ({ ...prev, violator_id: nextValue }))}
+                                        onChange={(nextValue) => setForm((prev) => ({ ...prev, violator_ids: nextValue }))}
                                     />
                                 </div>
 
@@ -460,7 +533,7 @@ function SpottingModal({ api, isOpen, onClose, onSubmitted, currentUserId }) {
                                 <button
                                     type="submit"
                                     className="primary-btn spot-submit-btn"
-                                    disabled={processingPhotos || submitting || photos.length === 0 || !form.violator_id || !form.rule_id}
+                                    disabled={processingPhotos || submitting || photos.length === 0 || form.violator_ids.length === 0 || !form.rule_id}
                                 >
                                     {processingPhotos || submitting ? <span className="btn-spinner" /> : (
                                         <><IconSend /> Kirim Spot! +1</>

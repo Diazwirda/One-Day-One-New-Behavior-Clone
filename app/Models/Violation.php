@@ -16,6 +16,7 @@ class Violation extends Model
         'rule_id',
         'reporter_id',
         'violator_id',
+        'violator_ids',
         'description',
         'photos',
         'status',
@@ -27,6 +28,7 @@ class Violation extends Model
     {
         return [
             'photos' => 'array',
+            'violator_ids' => 'array',
             'incident_at' => 'datetime',
         ];
     }
@@ -44,6 +46,22 @@ class Violation extends Model
     public function violator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'violator_id');
+    }
+
+    public function getViolatorsAttribute()
+    {
+        $ids = $this->violator_ids ?: [$this->violator_id];
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+
+        if (empty($ids)) {
+            return collect();
+        }
+
+        return User::query()
+            ->whereIn('id', $ids)
+            ->get(['id', 'name', 'department', 'photo'])
+            ->sortBy(fn (User $user) => array_search((int) $user->id, $ids, true))
+            ->values();
     }
 
     public function pointLogs(): HasMany

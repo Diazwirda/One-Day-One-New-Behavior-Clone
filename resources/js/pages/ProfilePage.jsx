@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
     Avatar,
-    DEPARTMENTS,
     HISTORY_PAGE_SIZE,
     IconCamera,
     IconTrash,
@@ -231,12 +230,11 @@ function ProfilePage({ api, onUserUpdate, onToast }) {
                     </div>
                     <div className="field-group">
                         <label>Departemen</label>
-                        <select value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })}>
-                            <option value="">Pilih departemen</option>
-                            {DEPARTMENTS.filter((dep) => dep !== 'all').map((dep) => (
-                                <option key={dep} value={dep}>{dep}</option>
-                            ))}
-                        </select>
+                        <input
+                            value={form.department}
+                            onChange={(e) => setForm({ ...form, department: e.target.value })}
+                            placeholder="Isi departemen"
+                        />
                     </div>
                     <div className="field-group">
                         <label>Jabatan</label>

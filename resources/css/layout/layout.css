@@ -211,6 +211,24 @@
     gap: 12px;
 }
 
+.topbar-logout-btn {
+    border: 2px solid var(--outline);
+    background: #ffffff;
+    color: var(--ink);
+    border-radius: 999px;
+    padding: 10px 16px;
+    font-size: 13px;
+    font-weight: 700;
+    box-shadow: 0 8px 18px rgba(26, 54, 48, 0.12);
+    transition: background 0.2s, transform 0.2s, box-shadow 0.2s;
+}
+
+.topbar-logout-btn:hover {
+    background: #f8faff;
+    transform: translateY(-1px);
+    box-shadow: 0 10px 22px rgba(26, 54, 48, 0.16);
+}
+
 
 .topbar-action-menu {
     position: relative;
@@ -768,10 +786,27 @@
         width: 100%;
     }
 
-    .room-settings-subhead {
-        padding: 2px 16px 0;
-        align-items: flex-start;
-        flex-direction: column;
+    .room-settings-title {
+        gap: 8px;
+        font-size: 15px;
+    }
+
+    .room-settings-title-separator {
+        font-size: 20px;
+    }
+
+    .room-settings-tabs {
+        gap: 22px;
+        padding: 0 16px;
+    }
+
+    .room-settings-tab {
+        min-height: 50px;
+        font-size: 14px;
+    }
+
+    .room-admin-add-form {
+        grid-template-columns: 1fr;
     }
 
 }

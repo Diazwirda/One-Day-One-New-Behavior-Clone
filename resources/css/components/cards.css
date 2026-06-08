@@ -183,17 +183,72 @@
     width: min(1080px, calc(100vw - 32px));
 }
 
-.room-settings-subhead {
+.room-settings-title {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 12px;
-    padding: 4px 20px 0;
+    min-width: 0;
+    font-size: 18px;
+    font-weight: 600;
 }
 
-.room-settings-subhead strong {
-    font-size: 15px;
+.room-settings-title span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.room-settings-title-separator {
+    color: var(--muted);
+    flex: 0 0 auto;
+    font-size: 24px;
+    font-weight: 400;
+    line-height: 1;
+}
+
+.room-settings-tabs {
+    display: flex;
+    gap: 36px;
+    padding: 0 28px;
+    border-bottom: 1px solid #dadce0;
+    background: #ffffff;
+    overflow-x: auto;
+}
+
+.room-settings-tab {
+    position: relative;
+    min-height: 56px;
+    border: none;
+    border-radius: 0;
+    background: transparent;
     color: var(--ink);
+    font-size: 15px;
+    font-weight: 600;
+    padding: 0 8px;
+    cursor: pointer;
+    transition: color 0.18s ease;
+    white-space: nowrap;
+}
+
+.room-settings-tab::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 4px;
+    border-radius: 999px 999px 0 0;
+    background: transparent;
+    transition: background 0.18s ease;
+}
+
+.room-settings-tab:hover,
+.room-settings-tab.active {
+    color: #1d4ed8;
+}
+
+.room-settings-tab.active::after {
+    background: #1d4ed8;
 }
 
 .room-photo-field {
@@ -304,6 +359,51 @@
     color: #1e3a8a;
     font-size: 13px;
     font-weight: 600;
+}
+
+.room-admin-settings {
+    padding-top: 18px;
+}
+
+.room-admin-list {
+    display: grid;
+    gap: 8px;
+}
+
+.room-admin-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: #fff;
+    padding: 10px 12px;
+}
+
+.room-admin-item div {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+
+.room-admin-item strong,
+.room-admin-item small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.room-admin-item small {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.room-admin-add-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 10px;
 }
 
 .card-header {

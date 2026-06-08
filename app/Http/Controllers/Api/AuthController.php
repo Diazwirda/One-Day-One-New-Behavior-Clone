@@ -18,9 +18,27 @@ class AuthController extends Controller
 {
     public function register(Request $request)
     {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'department' => ['nullable', 'string', 'max:120'],
+            'position' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        $user = User::create([
+            'name' => trim($validated['name']),
+            'email' => strtolower(trim($validated['email'])),
+            'password' => Hash::make($validated['password']),
+            'department' => $this->nullableString($validated['department'] ?? null),
+            'position' => $this->nullableString($validated['position'] ?? null),
+            'role' => 'reporter',
+        ]);
+
         return response()->json([
-            'message' => 'Registrasi akun dinonaktifkan. Silakan gunakan akun Humanplus (slimrich.id).',
-        ], 403);
+            'token' => $this->tokenFor($user),
+            'user' => $user->fresh(),
+        ], 201);
     }
 
     public function login(Request $request)
@@ -31,11 +49,9 @@ class AuthController extends Controller
         ]);
 
         if ($this->useSlimrichAuth()) {
-            if ($this->allowLocalAdminLogin()) {
-                $localAdmin = $this->localAdminByEmail($validated['email']);
-                if ($localAdmin) {
-                    return $this->loginLocalAdmin($localAdmin, $validated['password']);
-                }
+            $localUser = User::where('email', strtolower(trim($validated['email'])))->first();
+            if ($localUser && Hash::check($validated['password'], (string) $localUser->password)) {
+                return $this->loginKnownLocalUser($localUser);
             }
 
             return $this->loginViaSlimrich($validated['email'], $validated['password']);
@@ -77,27 +93,6 @@ class AuthController extends Controller
             'token' => $this->tokenFor($user),
             'user' => $user,
         ]);
-    }
-
-    private function loginLocalAdmin(User $user, string $password)
-    {
-        if (!Hash::check($password, $user->password)) {
-            return response()->json(['message' => 'Email atau password salah'], 422);
-        }
-
-        $user = $this->clearLoginPhoto($user);
-
-        return response()->json([
-            'token' => $this->tokenFor($user),
-            'user' => $user,
-        ]);
-    }
-
-    private function localAdminByEmail(string $email): ?User
-    {
-        return User::where('email', $email)
-            ->where('role', 'admin')
-            ->first();
     }
 
     private function loginViaSlimrich(string $email, string $password)
@@ -250,11 +245,6 @@ class AuthController extends Controller
         return trim((string) config('services.slimrich.base_url', '')) !== ''
             && trim((string) config('services.slimrich.app_key', '')) !== ''
             && trim((string) config('services.slimrich.app_secret', '')) !== '';
-    }
-
-    private function allowLocalAdminLogin(): bool
-    {
-        return (bool) config('services.slimrich.allow_local_admin_login', true);
     }
 
     private function slimrichClient(): PendingRequest
@@ -420,5 +410,15 @@ class AuthController extends Controller
         $user->save();
 
         return $user->fresh();
+    }
+
+    private function loginKnownLocalUser(User $user)
+    {
+        $user = $this->clearLoginPhoto($user);
+
+        return response()->json([
+            'token' => $this->tokenFor($user),
+            'user' => $user,
+        ]);
     }
 }

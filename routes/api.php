@@ -28,6 +28,7 @@ Route::get('/media', function (Request $request) {
 });
 
 Route::post('/auth/login', [AuthController::class, 'login']);
+Route::post('/auth/register', [AuthController::class, 'register']);
 
 Route::middleware('jwt.auth')->group(function () {
     Route::get('/auth/me', [AuthController::class, 'me']);
@@ -39,6 +40,7 @@ Route::middleware('jwt.auth')->group(function () {
     Route::post('/rooms/join', [RoomController::class, 'join']);
     Route::patch('/rooms/{room}', [RoomController::class, 'update']);
     Route::delete('/rooms/{room}', [RoomController::class, 'destroy']);
+    Route::post('/rooms/{room}/admins', [RoomController::class, 'addAdmin']);
 
     Route::middleware('room.member')->group(function () {
         Route::get('/dashboard/leaderboard', [DashboardController::class, 'leaderboard']);

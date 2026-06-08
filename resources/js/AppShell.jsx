@@ -151,7 +151,7 @@ function AppShell() {
         setRooms([]);
         setActiveRoomId(null);
         setInRoomExperience(false);
-        navigate('/login', { replace: true });
+        window.location.assign('/');
     };
     useEffect(() => {
         if (!toast.msg) return;
@@ -278,6 +278,9 @@ function AppShell() {
         };
     }, [roomActionOpen]);
 
+    const activeRoom = rooms.find((room) => room.id === activeRoomId) || null;
+    const canManageRoom = Boolean(activeRoom?.can_manage);
+
     if (authLoading && token) {
         return <LoadingScreen />;
     }
@@ -305,9 +308,7 @@ function AppShell() {
         return <LoadingScreen />;
     }
 
-    const activeRoom = rooms.find((room) => room.id === activeRoomId) || null;
-    const canCreateRoom = user.role === 'admin';
-    const canManageRoom = Boolean(activeRoom?.can_manage);
+    const canCreateRoom = true;
     const navItems = activeRoom && inRoomExperience
         ? [
             { id: 'dashboard', label: 'Beranda', icon: <IconHome /> },
@@ -322,8 +323,9 @@ function AppShell() {
         ]
         : [];
     const displayTitle = !inRoomExperience
-        ? 'Rooms'
+        ? 'Perusahaan'
         : activeRoom?.name || navItems.find((n) => n.id === tab)?.label || 'Beranda';
+
     const openRoomActionModal = (mode) => {
         setRoomActionOpen(false);
         setMobileProfileOpen(false);
@@ -392,6 +394,11 @@ function AppShell() {
                             </button>
                         )}
                         {!inRoomExperience && (
+                            <button type="button" className="topbar-logout-btn" onClick={handleLogout}>
+                                Keluar
+                            </button>
+                        )}
+                        {!inRoomExperience && (
                             <div className="topbar-action-menu" ref={roomActionRef}>
                                 <button
                                     type="button"
@@ -401,19 +408,19 @@ function AppShell() {
                                         setRoomActionOpen((prev) => !prev);
                                     }}
                                     aria-expanded={roomActionOpen}
-                                    aria-label="Buka aksi room"
-                                    title="Buat atau gabung room"
+                                    aria-label="Buka aksi perusahaan"
+                                    title="Buat atau gabung perusahaan"
                                 >
                                     <IconPlus />
                                 </button>
                                 {roomActionOpen && (
                                     <div className="topbar-action-dropdown">
                                         <button type="button" className="topbar-action-item" onClick={() => openRoomActionModal('join')}>
-                                            Gabung Room
+                                            Gabung Perusahaan
                                         </button>
                                         {canCreateRoom && (
                                             <button type="button" className="topbar-action-item" onClick={() => openRoomActionModal('create')}>
-                                                Buat Room
+                                                Buat Perusahaan
                                             </button>
                                         )}
                                     </div>

@@ -9,6 +9,8 @@ function RoomHubPage({ api, user, rooms, roomsLoading, activeRoom, onRoomSelecte
     const [roomMenuOpenId, setRoomMenuOpenId] = useState(null);
     const [deleteRoomTarget, setDeleteRoomTarget] = useState(null);
     const [deletingRoom, setDeletingRoom] = useState(false);
+    const [adminEmail, setAdminEmail] = useState('');
+    const [addingAdmin, setAddingAdmin] = useState(false);
     const [settingsForm, setSettingsForm] = useState({
         name: '',
         description: '',
@@ -32,6 +34,7 @@ function RoomHubPage({ api, user, rooms, roomsLoading, activeRoom, onRoomSelecte
                 invite_code_enabled: true,
                 invite_code: '',
             });
+            setAdminEmail('');
             return;
         }
 
@@ -45,6 +48,7 @@ function RoomHubPage({ api, user, rooms, roomsLoading, activeRoom, onRoomSelecte
             invite_code_enabled: Boolean(settingsRoom.invite_code_enabled),
             invite_code: settingsRoom.invite_code || '',
         });
+        setAdminEmail('');
     }, [settingsRoom]);
 
     useEffect(() => {
@@ -107,7 +111,7 @@ function RoomHubPage({ api, user, rooms, roomsLoading, activeRoom, onRoomSelecte
 
             const updatedRooms = await onReloadRooms?.(settingsRoom.id);
             onRoomsChange?.(updatedRooms, settingsRoom.id);
-            onToast?.(extraPayload.regenerate_invite_code ? 'Kode undangan berhasil diganti' : 'Pengaturan room berhasil disimpan');
+            onToast?.(extraPayload.regenerate_invite_code ? 'Kode undangan berhasil diganti' : 'Pengaturan perusahaan berhasil disimpan');
             const refreshedRoom = Array.isArray(updatedRooms)
                 ? updatedRooms.find((room) => room.id === settingsRoom.id) || null
                 : null;
@@ -121,7 +125,7 @@ function RoomHubPage({ api, user, rooms, roomsLoading, activeRoom, onRoomSelecte
                 setRoomMenuOpenId(null);
             }
         } catch (error) {
-            onToast?.(error?.response?.data?.message || 'Gagal menyimpan pengaturan room', 'error');
+            onToast?.(error?.response?.data?.message || 'Gagal menyimpan pengaturan perusahaan', 'error');
         } finally {
             setSavingSettings(false);
         }
@@ -138,15 +142,44 @@ function RoomHubPage({ api, user, rooms, roomsLoading, activeRoom, onRoomSelecte
         setDeletingRoom(true);
         try {
             await api.delete(`/rooms/${deleteRoomTarget.id}`);
-            onToast?.('Room berhasil dihapus');
+            onToast?.('Perusahaan berhasil dihapus');
             const preferredRoomId = activeRoom?.id === deleteRoomTarget.id ? null : activeRoom?.id || null;
             const updatedRooms = await onReloadRooms?.(preferredRoomId);
             onRoomsChange?.(updatedRooms, preferredRoomId);
             setDeleteRoomTarget(null);
         } catch (error) {
-            onToast?.(error?.response?.data?.message || 'Gagal menghapus room', 'error');
+            onToast?.(error?.response?.data?.message || 'Gagal menghapus perusahaan', 'error');
         } finally {
             setDeletingRoom(false);
+        }
+    };
+
+    const submitAdmin = async (event) => {
+        event?.preventDefault?.();
+        if (!settingsRoom || addingAdmin) return;
+
+        const email = adminEmail.trim();
+        if (!email) {
+            onToast?.('Masukkan email user terlebih dahulu', 'error');
+            return;
+        }
+
+        setAddingAdmin(true);
+        try {
+            const { data } = await api.post(`/rooms/${settingsRoom.id}/admins`, { email });
+            const updatedRooms = await onReloadRooms?.(settingsRoom.id);
+            onRoomsChange?.(updatedRooms, settingsRoom.id);
+            const refreshedRoom = Array.isArray(updatedRooms)
+                ? updatedRooms.find((room) => room.id === settingsRoom.id) || data
+                : data;
+
+            setSettingsRoom(refreshedRoom);
+            setAdminEmail('');
+            onToast?.('Admin perusahaan berhasil ditambahkan');
+        } catch (error) {
+            onToast?.(error?.response?.data?.message || 'Gagal menambahkan admin perusahaan', 'error');
+        } finally {
+            setAddingAdmin(false);
         }
     };
 
@@ -164,17 +197,17 @@ function RoomHubPage({ api, user, rooms, roomsLoading, activeRoom, onRoomSelecte
         <div className="page-grid">
             <div className="room-hero-card">
                 <div>
-                    <h2 className="admin-hero-title">Pilih ruang Ruangan yang ingin Anda masuki</h2>
+                    <h2 className="admin-hero-title">Pilih Perusahaan yang ingin Anda masuki</h2>
                     <p className="admin-hero-desc">
-                        Gunakan tombol plus di navbar untuk gabung room atau membuat room baru. Setelah masuk,
-                        Anda bisa langsung berpindah ke modul 1D1NB di room tersebut.
+                        Gunakan tombol plus di navbar untuk gabung perusahaan atau membuat perusahaan baru. Setelah masuk,
+                        Anda bisa langsung berpindah ke modul 1D1NB di perusahaan tersebut.
                     </p>
                 </div>
             </div>
 
             <div className="card">
                 <div className="card-header">
-                    <h3 className="card-title">🗂️ Room Saya</h3>
+                    <h3 className="card-title">Perusahaan Saya</h3>
                     <span className="tag">{rooms.length}</span>
                 </div>
                 <div className={`room-card-grid ${rooms.length === 1 ? 'single-room' : ''}`}>
@@ -200,7 +233,7 @@ function RoomHubPage({ api, user, rooms, roomsLoading, activeRoom, onRoomSelecte
                             <div className="room-card-top">
                                 <div>
                                     <strong>{room.name}</strong>
-                                    <small>{room.description || 'Tanpa keterangan room'}</small>
+                                    <small>{room.description || 'Tanpa keterangan perusahaan'}</small>
                                 </div>
                                 <div className="room-card-actions">
                                     <span className="tag">{room.membership_role}</span>
@@ -238,7 +271,7 @@ function RoomHubPage({ api, user, rooms, roomsLoading, activeRoom, onRoomSelecte
                                                             setDeleteRoomTarget(room);
                                                         }}
                                                     >
-                                                        Hapus Room
+                                                        Hapus Perusahaan
                                                     </button>
                                                 </div>
                                             )}
@@ -247,8 +280,8 @@ function RoomHubPage({ api, user, rooms, roomsLoading, activeRoom, onRoomSelecte
                                 </div>
                             </div>
                             <div className="room-card-meta">
-                                <span>Kode: {room.invite_code || '-'}</span>
-                                <span>{room.invite_code_enabled ? 'Invite aktif' : 'Invite nonaktif'}</span>
+                                <span>Kode Undangan: {room.invite_code || '-'}</span>
+                                <span>{room.invite_code_enabled ? 'Kode Undangan Aktif' : 'Kode Undangan Nonaktif'}</span>
                             </div>
                             <div className="report-actions">
                                 <button
@@ -256,7 +289,7 @@ function RoomHubPage({ api, user, rooms, roomsLoading, activeRoom, onRoomSelecte
                                     className={`verify-btn room-action-btn ${activeRoom?.id === room.id ? 'room-action-btn--active' : 'room-action-btn--enter'}`}
                                     onClick={() => onRoomSelected(room)}
                                 >
-                                    Masuk Room
+                                    Masuk Perusahaan
                                 </button>
                             </div>
                         </div>
@@ -264,7 +297,7 @@ function RoomHubPage({ api, user, rooms, roomsLoading, activeRoom, onRoomSelecte
                     {!roomsLoading && rooms.length === 0 && (
                         <div className="empty-state">
                             <span>🚪</span>
-                            <p>Belum ada room. Gabung dengan kode atau buat room baru jika kamu admin.</p>
+                            <p>Belum ada perusahaan. Gabung dengan kode atau buat perusahaan baru.</p>
                         </div>
                     )}
                 </div>
@@ -274,12 +307,16 @@ function RoomHubPage({ api, user, rooms, roomsLoading, activeRoom, onRoomSelecte
                 room={settingsRoom}
                 settingsForm={settingsForm}
                 savingSettings={savingSettings}
+                addingAdmin={addingAdmin}
+                adminEmail={adminEmail}
                 onClose={() => {
-                    if (savingSettings) return;
+                    if (savingSettings || addingAdmin) return;
                     setSettingsRoom(null);
                 }}
                 onChange={setSettingsForm}
+                onAdminEmailChange={setAdminEmail}
                 onSubmit={submitSettings}
+                onAddAdmin={submitAdmin}
             />
             <RoomDeleteConfirmModal
                 open={Boolean(deleteRoomTarget)}

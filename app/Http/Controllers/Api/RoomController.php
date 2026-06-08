@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Room;
 use App\Models\RoomMember;
+use App\Models\User;
 use App\Services\BunnyStorageService;
 use App\Services\RoomDatabaseService;
 use Illuminate\Http\Request;
@@ -42,10 +43,6 @@ class RoomController extends Controller
 
     public function store(Request $request)
     {
-        if ($request->user()->role !== 'admin') {
-            return response()->json(['message' => 'Hanya admin yang dapat membuat room.'], 403);
-        }
-
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'description' => ['nullable', 'string', 'max:1000'],
@@ -227,6 +224,41 @@ class RoomController extends Controller
         return response()->json(['message' => 'Room berhasil dihapus.']);
     }
 
+    public function addAdmin(Request $request, Room $room)
+    {
+        $membership = RoomMember::query()
+            ->where('room_id', $room->id)
+            ->where('user_id', $request->user()->id)
+            ->first();
+
+        if (!$membership || $membership->role !== 'admin') {
+            return response()->json(['message' => 'Hanya admin room yang dapat menambahkan admin.'], 403);
+        }
+
+        $validated = $request->validate([
+            'email' => ['required', 'email', 'max:255'],
+        ]);
+
+        $user = User::where('email', strtolower(trim($validated['email'])))->first();
+        if (!$user) {
+            return response()->json(['message' => 'User dengan email tersebut belum terdaftar.'], 404);
+        }
+
+        $targetMembership = RoomMember::firstOrNew([
+            'room_id' => $room->id,
+            'user_id' => $user->id,
+        ]);
+        $targetMembership->role = 'admin';
+        $targetMembership->joined_at ??= now();
+        $targetMembership->save();
+
+        $requesterMembership = RoomMember::where('room_id', $room->id)
+            ->where('user_id', $request->user()->id)
+            ->first();
+
+        return response()->json($this->roomPayload($room->fresh(), $requesterMembership));
+    }
+
     private function roomPayload(?Room $room, ?RoomMember $membership): ?array
     {
         if (!$room || !$membership) {
@@ -246,6 +278,20 @@ class RoomController extends Controller
             'database_path' => $room->database_path,
             'membership_role' => $membership->role,
             'can_manage' => $membership->role === 'admin',
+            'admins' => $room->members()
+                ->with('user:id,name,email,department,photo')
+                ->where('role', 'admin')
+                ->get()
+                ->map(fn (RoomMember $member) => [
+                    'id' => $member->user?->id,
+                    'name' => $member->user?->name,
+                    'email' => $member->user?->email,
+                    'department' => $member->user?->department,
+                    'photo' => $member->user?->photo,
+                    'joined_at' => $member->joined_at,
+                ])
+                ->filter(fn (array $admin) => !empty($admin['id']))
+                ->values(),
             'joined_at' => $membership->joined_at,
             'created_at' => $room->created_at,
         ];

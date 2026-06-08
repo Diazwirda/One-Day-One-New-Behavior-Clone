@@ -8,7 +8,7 @@ function RoomDeleteConfirmModal({ open, room, deleting = false, onClose, onConfi
         <div className="modal-overlay" onClick={onClose}>
             <div className="modal-card room-delete-modal" onClick={(event) => event.stopPropagation()}>
                 <div className="modal-header">
-                    <div className="modal-header-title">Hapus Room</div>
+                    <div className="modal-header-title">Hapus Perusahaan</div>
                     <button type="button" className="modal-close-btn" onClick={onClose} disabled={deleting}>
                         <IconClose />
                     </button>
@@ -23,7 +23,7 @@ function RoomDeleteConfirmModal({ open, room, deleting = false, onClose, onConfi
                     </div>
                 </div>
                 <div className="room-delete-body">
-                    <p>Apakah kamu yakin ingin menghapus room ini?</p>
+                    <p>Apakah kamu yakin ingin menghapus perusahaan ini?</p>
                     <div className="room-delete-actions">
                         <button type="button" className="room-delete-cancel" onClick={onClose} disabled={deleting}>
                             Batal

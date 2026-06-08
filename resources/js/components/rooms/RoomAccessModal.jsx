@@ -56,18 +56,18 @@ function RoomAccessModal({ open, mode, isAdmin, api, onClose, onRoomReady, onToa
 
         const code = joinCode.trim();
         if (!code) {
-            onToast?.('Masukkan kode room dulu', 'error');
+            onToast?.('Masukkan kode perusahaan dulu', 'error');
             return;
         }
 
         setJoining(true);
         try {
             const { data } = await api.post('/rooms/join', { code });
-            onToast?.('Berhasil bergabung ke room');
+            onToast?.('Berhasil bergabung ke perusahaan');
             await onRoomReady?.(data);
             onClose?.();
         } catch (error) {
-            onToast?.(error?.response?.data?.message || 'Gagal bergabung ke room', 'error');
+            onToast?.(error?.response?.data?.message || 'Gagal bergabung ke perusahaan', 'error');
         } finally {
             setJoining(false);
         }
@@ -75,7 +75,7 @@ function RoomAccessModal({ open, mode, isAdmin, api, onClose, onRoomReady, onToa
 
     const submitCreate = async (event) => {
         event.preventDefault();
-        if (creating || !isAdmin) return;
+        if (creating) return;
 
         const payload = new FormData();
         payload.append('name', createForm.name.trim());
@@ -90,7 +90,7 @@ function RoomAccessModal({ open, mode, isAdmin, api, onClose, onRoomReady, onToa
         }
 
         if (!createForm.name.trim()) {
-            onToast?.('Nama room wajib diisi', 'error');
+            onToast?.('Nama perusahaan wajib diisi', 'error');
             return;
         }
 
@@ -99,21 +99,21 @@ function RoomAccessModal({ open, mode, isAdmin, api, onClose, onRoomReady, onToa
             const { data } = await api.post('/rooms', payload, {
                 headers: { 'Content-Type': 'multipart/form-data' },
             });
-            onToast?.('Room berhasil dibuat');
+            onToast?.('Perusahaan berhasil dibuat');
             await onRoomReady?.(data);
             onClose?.();
         } catch (error) {
-            onToast?.(error?.response?.data?.message || 'Gagal membuat room', 'error');
+            onToast?.(error?.response?.data?.message || 'Gagal membuat perusahaan', 'error');
         } finally {
             setCreating(false);
         }
     };
 
     const isJoinMode = mode === 'join';
-    const title = isJoinMode ? 'Gabung Room' : 'Buat Room Baru';
+    const title = isJoinMode ? 'Gabung Perusahaan' : 'Buat Perusahaan Baru';
     const description = isJoinMode
-        ? 'Masukkan kode undangan room untuk langsung bergabung.'
-        : 'Siapkan room baru, atur kode undangan, lalu masuk ke room tersebut.';
+        ? 'Masukkan kode undangan perusahaan untuk langsung bergabung.'
+        : 'Siapkan perusahaan baru, atur kode undangan, lalu masuk ke perusahaan tersebut.';
 
     return (
         <div className="modal-overlay" onClick={() => !joining && !creating && onClose?.()}>
@@ -129,7 +129,7 @@ function RoomAccessModal({ open, mode, isAdmin, api, onClose, onRoomReady, onToa
                 {isJoinMode ? (
                     <form className="spot-form room-access-form" onSubmit={submitJoin}>
                         <div className="field-group">
-                            <label>Kode room</label>
+                            <label>Kode perusahaan</label>
                             <input
                                 value={joinCode}
                                 onChange={(event) => setJoinCode(event.target.value.toUpperCase())}
@@ -138,17 +138,17 @@ function RoomAccessModal({ open, mode, isAdmin, api, onClose, onRoomReady, onToa
                             />
                         </div>
                         <button type="submit" className="primary-btn" disabled={joining}>
-                            {joining ? 'Menghubungkan...' : 'Gabung ke Room'}
+                            {joining ? 'Menghubungkan...' : 'Gabung ke Perusahaan'}
                         </button>
                     </form>
                 ) : (
                     <form className="spot-form room-access-form" onSubmit={submitCreate}>
                         <div className="field-group">
-                            <label>Gambar room</label>
+                            <label>Gambar perusahaan</label>
                             <div className="room-photo-field">
                                 <div className="room-photo-preview">
                                     {createForm.photoPreview ? (
-                                        <img src={createForm.photoPreview} alt="Preview room" />
+                                        <img src={createForm.photoPreview} alt="Preview perusahaan" />
                                     ) : (
                                         <div className="room-photo-fallback">{createForm.name?.slice(0, 1)?.toUpperCase() || 'R'}</div>
                                     )}
@@ -174,21 +174,21 @@ function RoomAccessModal({ open, mode, isAdmin, api, onClose, onRoomReady, onToa
                             </div>
                         </div>
                         <div className="field-group">
-                            <label>Nama room</label>
+                            <label>Nama perusahaan</label>
                             <input
                                 value={createForm.name}
                                 onChange={(event) => setCreateForm((prev) => ({ ...prev, name: event.target.value }))}
-                                placeholder="Contoh: Room Marketing Batch 1"
+                                placeholder="Contoh: Perusahaan Marketing Batch 1"
                                 autoFocus
                             />
                         </div>
                         <div className="field-group">
-                            <label>Keterangan room</label>
+                            <label>Keterangan perusahaan</label>
                             <textarea
                                 rows="4"
                                 value={createForm.description}
                                 onChange={(event) => setCreateForm((prev) => ({ ...prev, description: event.target.value }))}
-                                placeholder="Deskripsi singkat room"
+                                placeholder="Deskripsi singkat perusahaan"
                             />
                         </div>
                         <div className="room-form-grid room-access-grid">
@@ -224,7 +224,7 @@ function RoomAccessModal({ open, mode, isAdmin, api, onClose, onRoomReady, onToa
                             </div>
                         )}
                         <button type="submit" className="primary-btn" disabled={creating}>
-                            {creating ? 'Membuat room...' : 'Buat Room & Masuk'}
+                            {creating ? 'Membuat perusahaan...' : 'Buat Perusahaan & Masuk'}
                         </button>
                     </form>
                 )}

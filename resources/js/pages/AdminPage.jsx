@@ -703,7 +703,7 @@ function AdminPage({ api, onToast }) {
                     </div>
 
                     <p className="report-note">
-                        Catatan: spotting dihitung dari laporan yang sudah <strong>diverifikasi</strong>, sedangkan user baru dihitung dari tanggal bergabung di room admin saat ini.
+                        Catatan: spotting dihitung dari laporan yang sudah <strong>diverifikasi</strong>, sedangkan user baru dihitung dari tanggal bergabung di perusahaan admin saat ini.
                     </p>
                 </div>
             </div>

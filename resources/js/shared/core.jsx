@@ -374,7 +374,7 @@ function LoadingScreen() {
             <div className="auth-bg-circle auth-bg-2" />
             <div className="auth-card">
                 <h2 className="auth-title">Memuat aplikasi...</h2>
-                <p className="auth-sub">Menyiapkan sesi dan daftar room Anda.</p>
+                <p className="auth-sub">Menyiapkan sesi dan daftar perusahaan Anda.</p>
                 <div className="skeleton h64" />
             </div>
         </div>

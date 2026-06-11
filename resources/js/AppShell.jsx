@@ -24,6 +24,7 @@ import ProfilePage from './pages/ProfilePage';
 import AdminPage from './pages/AdminPage';
 import VerificationHistoryPage from './pages/VerificationHistoryPage';
 import SpottingModal from './components/spotting/SpottingModal';
+import OnboardingManager from './components/onboarding/OnboardingManager';
 
 function AppShell() {
     const location = useLocation();
@@ -534,6 +535,17 @@ function AppShell() {
                 <div className={`toast toast-${toast.type}`}>
                     {toast.msg}
                 </div>
+            )}
+
+            {/* — Onboarding Tutorial — */}
+            {user && (
+                <OnboardingManager
+                    user={user}
+                    api={api}
+                    inRoomExperience={inRoomExperience}
+                    isAdmin={canManageRoom}
+                    onUserUpdate={setUser}
+                />
             )}
         </div>
     );

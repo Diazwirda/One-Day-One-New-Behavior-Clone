@@ -29,6 +29,9 @@ class User extends Authenticatable
         'points',
         'role',
         'password',
+        'company_tutorial_completed',
+        'user_tutorial_completed',
+        'admin_tutorial_completed',
     ];
 
     /**
@@ -53,6 +56,9 @@ class User extends Authenticatable
             'points' => 'integer',
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'company_tutorial_completed' => 'boolean',
+            'user_tutorial_completed' => 'boolean',
+            'admin_tutorial_completed' => 'boolean',
         ];
     }
 

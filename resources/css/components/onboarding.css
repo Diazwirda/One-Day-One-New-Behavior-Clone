@@ -1,0 +1,219 @@
+/* ══════════════════════════════════════════════
+   ONBOARDING TUTORIAL
+   Consistent with existing modal.css patterns
+══════════════════════════════════════════════ */
+
+/* ─── Shared overlay (inherits modal-overlay behaviour) ─── */
+.tutorial-confirm-overlay,
+.tutorial-overlay {
+    z-index: 300; /* above regular modals */
+}
+
+/* ─── Confirmation Modal ─── */
+.tutorial-confirm-card {
+    width: min(400px, 100%);
+    text-align: center;
+    padding: 0 0 28px;
+}
+
+.tutorial-confirm-hero {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 0 16px;
+}
+
+.tutorial-confirm-icon {
+    font-size: 52px;
+    line-height: 1;
+    filter: drop-shadow(0 4px 12px rgba(130, 237, 166, 0.4));
+}
+
+.tutorial-confirm-body {
+    padding: 0 28px 24px;
+}
+
+.tutorial-confirm-title {
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--ink);
+    margin-bottom: 10px;
+    letter-spacing: -0.01em;
+}
+
+.tutorial-confirm-text {
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--body);
+}
+
+.tutorial-confirm-actions {
+    display: flex;
+    gap: 10px;
+    padding: 0 28px;
+    justify-content: center;
+}
+
+/* ─── Tutorial Step Modal ─── */
+.tutorial-card {
+    width: min(520px, 100%);
+    padding: 0 0 28px;
+    display: flex;
+    flex-direction: column;
+}
+
+/* Progress dots row */
+.tutorial-progress-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 20px 28px 0;
+}
+
+.tutorial-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: none;
+    background: var(--line);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    padding: 0;
+    flex-shrink: 0;
+}
+
+.tutorial-dot:hover {
+    background: var(--primary);
+    opacity: 0.7;
+}
+
+.tutorial-dot.done {
+    background: var(--primary);
+    opacity: 0.6;
+}
+
+.tutorial-dot.active {
+    width: 24px;
+    border-radius: 4px;
+    background: var(--primary);
+    opacity: 1;
+}
+
+/* Step counter text */
+.tutorial-step-counter {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    text-align: center;
+    padding: 8px 0 4px;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+/* Illustration wrapper */
+.tutorial-illustration {
+    margin: 4px 24px 0;
+    border-radius: 16px;
+    overflow: hidden;
+    background: #f0fdf6;
+    flex-shrink: 0;
+}
+
+.tutorial-illustration svg {
+    width: 100%;
+    height: auto;
+    display: block;
+}
+
+/* Step content */
+.tutorial-content {
+    padding: 16px 28px 20px;
+    flex: 1;
+}
+
+.tutorial-step-title {
+    font-size: 17px;
+    font-weight: 800;
+    color: var(--ink);
+    margin-bottom: 8px;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+}
+
+.tutorial-step-desc {
+    font-size: 13.5px;
+    line-height: 1.65;
+    color: var(--body);
+}
+
+/* Navigation row */
+.tutorial-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 28px;
+}
+
+/* ─── Shared button styles ─── */
+.tutorial-btn {
+    padding: 10px 20px;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    border: none;
+    min-width: 120px;
+}
+
+.tutorial-btn-primary {
+    background: var(--primary);
+    color: var(--ink);
+}
+
+.tutorial-btn-primary:hover:not(:disabled) {
+    background: #6be093;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(130, 237, 166, 0.35);
+}
+
+.tutorial-btn-primary:active:not(:disabled) {
+    transform: translateY(0);
+}
+
+.tutorial-btn-secondary {
+    background: #f1f5f9;
+    color: var(--ink);
+    border: 1px solid var(--line);
+}
+
+.tutorial-btn-secondary:hover:not(:disabled) {
+    background: #e2e8f0;
+}
+
+.tutorial-btn-secondary:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+/* ─── Responsive ─── */
+@media (max-width: 480px) {
+    .tutorial-card {
+        border-radius: 20px;
+    }
+
+    .tutorial-btn {
+        min-width: 100px;
+        padding: 10px 14px;
+    }
+
+    .tutorial-confirm-actions {
+        flex-direction: column-reverse;
+    }
+
+    .tutorial-confirm-actions .tutorial-btn {
+        width: 100%;
+    }
+}

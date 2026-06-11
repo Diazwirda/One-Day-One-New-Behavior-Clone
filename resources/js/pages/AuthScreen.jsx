@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { IconEye, IconEyeOff } from '../shared/core';
+import GoogleSignInButton from '../components/auth/GoogleSignInButton';
 
 function AuthScreen({ onAuth }) {
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
+    const [googleLoading, setGoogleLoading] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
     const [mode, setMode] = useState('login');
     const [form, setForm] = useState({
@@ -15,6 +17,41 @@ function AuthScreen({ onAuth }) {
         department: '',
         position: '',
     });
+
+    /**
+     * After Google OAuth callback, Laravel redirects to /login#google_token=<jwt>
+     * We pick it up here, fetch the user profile, and call onAuth.
+     */
+    useEffect(() => {
+        const hash = window.location.hash;
+        if (!hash) return;
+
+        const params = new URLSearchParams(hash.slice(1));
+        const googleToken = params.get('google_token');
+        const googleError = params.get('google_error');
+
+        // Clean the fragment from the URL
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+
+        if (googleError) {
+            setError(
+                googleError === 'no_email'
+                    ? 'Akun Google tidak memiliki email yang dapat digunakan.'
+                    : 'Masuk dengan Google gagal. Silakan coba lagi.',
+            );
+            return;
+        }
+
+        if (!googleToken) return;
+
+        setGoogleLoading(true);
+        axios
+            .get('/api/auth/me', { headers: { Authorization: `Bearer ${googleToken}` } })
+            .then(({ data }) => onAuth({ token: googleToken, user: data }))
+            .catch(() => setError('Gagal mengambil profil akun Google. Silakan coba lagi.'))
+            .finally(() => setGoogleLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const submit = async (event) => {
         event.preventDefault();
@@ -41,6 +78,8 @@ function AuthScreen({ onAuth }) {
         }
     };
 
+    const isBusy = loading || googleLoading;
+
     return (
         <div className="auth-shell">
             <div className="auth-bg-circle auth-bg-1" />
@@ -48,6 +87,8 @@ function AuthScreen({ onAuth }) {
             <form className="auth-card" onSubmit={submit}>
                 <h2 className="auth-title">One Day One New Behavior</h2>
                 <p className="auth-sub">{mode === 'register' ? 'Buat akun lokal baru' : 'Masuk ke akunmu'}</p>
+
+                {/* Register extra fields */}
                 {mode === 'register' && (
                     <div className="field-group">
                         <label>Nama</label>
@@ -60,6 +101,7 @@ function AuthScreen({ onAuth }) {
                         />
                     </div>
                 )}
+
                 <div className="field-group">
                     <label>Email</label>
                     <input
@@ -70,6 +112,7 @@ function AuthScreen({ onAuth }) {
                         onChange={(e) => setForm({ ...form, email: e.target.value })}
                     />
                 </div>
+
                 <div className="field-group">
                     <label>Password</label>
                     <div className="password-field">
@@ -90,6 +133,7 @@ function AuthScreen({ onAuth }) {
                         </button>
                     </div>
                 </div>
+
                 {mode === 'register' && (
                     <>
                         <div className="field-group">
@@ -125,9 +169,21 @@ function AuthScreen({ onAuth }) {
 
                 {error && <p className="error-msg">{error}</p>}
 
-                <button type="submit" className="primary-btn" disabled={loading}>
+                {/* Primary submit button */}
+                <button type="submit" className="primary-btn" disabled={isBusy}>
                     {loading ? <span className="btn-spinner" /> : mode === 'register' ? 'Create Account' : 'Masuk'}
                 </button>
+
+                {/* Google Sign-In — below the Masuk button, login mode only */}
+                {mode === 'login' && (
+                    <>
+                        <div className="auth-divider">
+                            <span>atau</span>
+                        </div>
+                        <GoogleSignInButton disabled={isBusy} />
+                    </>
+                )}
+
                 <button
                     type="button"
                     className="link-btn"
@@ -135,7 +191,7 @@ function AuthScreen({ onAuth }) {
                         setError('');
                         setMode((prev) => (prev === 'register' ? 'login' : 'register'));
                     }}
-                    disabled={loading}
+                    disabled={isBusy}
                 >
                     {mode === 'register' ? 'Sudah punya akun? Masuk' : 'Create Account'}
                 </button>

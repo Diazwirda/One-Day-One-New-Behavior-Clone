@@ -3,6 +3,15 @@ name: Deploy to Production
 on:
   workflow_dispatch:
     inputs:
+      target:
+        description: 'Select VPS Target to Deploy'
+        required: true
+        type: choice
+        options:
+          - odobdaily
+          - spot
+          - both
+        default: 'odobdaily'
       confirm:
         description: 'Type "DEPLOY" to confirm production deployment'
         required: true
@@ -39,15 +48,34 @@ jobs:
   # BUILD & DEPLOY
   # ============================================
   deploy:
-    name: Deploy to Production Server
+    name: Deploy to Production Server (${{ matrix.target }})
     needs: verify
     runs-on: ubuntu-latest
     environment:
       name: production
+    strategy:
+      matrix:
+        target: ${{ (github.event.inputs.target == 'both' && fromJSON('["odobdaily", "spot"]')) || (github.event.inputs.target == 'odobdaily' && fromJSON('["odobdaily"]')) || fromJSON('["spot"]') }}
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: Set Target Environment Variables
+        run: |
+          if [ "${{ matrix.target }}" = "odobdaily" ]; then
+            echo "SSH_HOST=${{ secrets.PRODUCTION_SSH_HOST }}" >> $GITHUB_ENV
+            echo "SSH_USERNAME=${{ secrets.PRODUCTION_SSH_USERNAME }}" >> $GITHUB_ENV
+            echo "DEPLOY_PATH=${{ secrets.PRODUCTION_DEPLOY_PATH }}" >> $GITHUB_ENV
+            echo "SSH_PORT=${{ secrets.PRODUCTION_SSH_PORT || '22' }}" >> $GITHUB_ENV
+            echo "PROD_URL=${{ secrets.PRODUCTION_URL }}" >> $GITHUB_ENV
+          else
+            echo "SSH_HOST=${{ secrets.PRODUCTION_SSH_HOST_SPOT }}" >> $GITHUB_ENV
+            echo "SSH_USERNAME=${{ secrets.PRODUCTION_SSH_USERNAME_SPOT }}" >> $GITHUB_ENV
+            echo "DEPLOY_PATH=${{ secrets.PRODUCTION_DEPLOY_PATH_SPOT }}" >> $GITHUB_ENV
+            echo "SSH_PORT=${{ secrets.PRODUCTION_SSH_PORT_SPOT || '22' }}" >> $GITHUB_ENV
+            echo "PROD_URL=${{ secrets.PRODUCTION_URL_SPOT }}" >> $GITHUB_ENV
+          fi
 
       # BUILD PHASE
       - name: Setup PHP
@@ -112,24 +140,28 @@ jobs:
       - name: Setup SSH Key
         run: |
           mkdir -p ~/.ssh
-          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          if [ "${{ matrix.target }}" = "odobdaily" ]; then
+            echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          else
+            echo "${{ secrets.SSH_PRIVATE_KEY_SPOT }}" > ~/.ssh/deploy_key
+          fi
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H ${{ secrets.PRODUCTION_SSH_HOST }} >> ~/.ssh/known_hosts
+          ssh-keyscan -p ${{ env.SSH_PORT }} -H ${{ env.SSH_HOST }} >> ~/.ssh/known_hosts
 
       - name: Upload Package to Server
         run: |
           echo "📤 Uploading deployment package..."
-          scp -i ~/.ssh/deploy_key -P ${{ secrets.PRODUCTION_SSH_PORT || 22 }} \
+          scp -i ~/.ssh/deploy_key -P ${{ env.SSH_PORT }} \
             deploy.tar.gz \
-            ${{ secrets.PRODUCTION_SSH_USERNAME }}@${{ secrets.PRODUCTION_SSH_HOST }}:/tmp/odob-deploy.tar.gz
+            ${{ env.SSH_USERNAME }}@${{ env.SSH_HOST }}:/tmp/odob-deploy.tar.gz
 
       - name: Deploy on Server
         run: |
-          ssh -i ~/.ssh/deploy_key -p ${{ secrets.PRODUCTION_SSH_PORT || 22 }} \
-            ${{ secrets.PRODUCTION_SSH_USERNAME }}@${{ secrets.PRODUCTION_SSH_HOST }} << 'ENDSSH'
+          ssh -i ~/.ssh/deploy_key -p ${{ env.SSH_PORT }} \
+            ${{ env.SSH_USERNAME }}@${{ env.SSH_HOST }} << 'ENDSSH'
             set -e
 
-            DEPLOY_PATH="${{ secrets.PRODUCTION_DEPLOY_PATH }}"
+            DEPLOY_PATH="${{ env.DEPLOY_PATH }}"
             BACKUP_DIR="$HOME/backups"
             TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 
@@ -160,10 +192,16 @@ jobs:
             echo "🔐 Setting permissions..."
             chmod -R 775 storage bootstrap/cache 2>/dev/null || true
 
-            # Clear all caches first
-            echo "🧹 Clearing all caches..."
+            # Clear bootstrap files first to prevent stale configuration issues
             rm -f bootstrap/cache/config.php 2>/dev/null || true
             rm -f bootstrap/cache/routes-v7.php 2>/dev/null || true
+
+            # Run migrations FIRST to ensure tables (like cache/sessions) exist
+            echo "🗄️ Running migrations..."
+            php artisan migrate --force
+
+            # Clear all caches
+            echo "🧹 Clearing all caches..."
             php artisan optimize:clear
 
             # Re-cache for production performance
@@ -172,10 +210,6 @@ jobs:
             php artisan route:cache
             php artisan view:cache
             php artisan event:cache
-
-            # Run migrations
-            echo "🗄️ Running migrations..."
-            php artisan migrate --force
 
             # Clear application cache
             echo "🧹 Clearing application cache..."
@@ -189,7 +223,7 @@ jobs:
         run: |
           echo "🏥 Running health check..."
           sleep 5
-          PROD_URL="${{ secrets.PRODUCTION_URL }}"
+          PROD_URL="${{ env.PROD_URL }}"
           if [ -n "$PROD_URL" ]; then
             HTTP_CODE=$(curl -sk -o /dev/null -w "%{http_code}" "$PROD_URL" --max-time 10 || echo "000")
             if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "302" ]; then
@@ -198,7 +232,7 @@ jobs:
               echo "⚠️ Health check returned HTTP $HTTP_CODE (DNS/SSL may not be ready yet)"
             fi
           else
-            echo "⚠️ PRODUCTION_URL secret not set, skipping health check"
+            echo "⚠️ PROD_URL env not set, skipping health check"
           fi
 
       - name: Cleanup SSH Key
@@ -212,8 +246,8 @@ jobs:
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "| Item | Value |" >> $GITHUB_STEP_SUMMARY
           echo "|------|-------|" >> $GITHUB_STEP_SUMMARY
-          echo "| **Environment** | 🔴 Production |" >> $GITHUB_STEP_SUMMARY
-          echo "| **URL** | ${{ secrets.PRODUCTION_URL }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Environment** | 🔴 Production (${{ matrix.target }}) |" >> $GITHUB_STEP_SUMMARY
+          echo "| **URL** | ${{ env.PROD_URL }} |" >> $GITHUB_STEP_SUMMARY
           echo "| **Commit** | ${{ github.sha }} |" >> $GITHUB_STEP_SUMMARY
           echo "| **Branch** | ${{ github.ref_name }} |" >> $GITHUB_STEP_SUMMARY
           echo "| **Deployed by** | ${{ github.actor }} |" >> $GITHUB_STEP_SUMMARY

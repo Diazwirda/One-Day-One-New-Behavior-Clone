@@ -192,10 +192,16 @@ jobs:
             echo "🔐 Setting permissions..."
             chmod -R 775 storage bootstrap/cache 2>/dev/null || true
 
-            # Clear all caches first
-            echo "🧹 Clearing all caches..."
+            # Clear bootstrap files first to prevent stale configuration issues
             rm -f bootstrap/cache/config.php 2>/dev/null || true
             rm -f bootstrap/cache/routes-v7.php 2>/dev/null || true
+
+            # Run migrations FIRST to ensure tables (like cache/sessions) exist
+            echo "🗄️ Running migrations..."
+            php artisan migrate --force
+
+            # Clear all caches
+            echo "🧹 Clearing all caches..."
             php artisan optimize:clear
 
             # Re-cache for production performance
@@ -204,10 +210,6 @@ jobs:
             php artisan route:cache
             php artisan view:cache
             php artisan event:cache
-
-            # Run migrations
-            echo "🗄️ Running migrations..."
-            php artisan migrate --force
 
             # Clear application cache
             echo "🧹 Clearing application cache..."

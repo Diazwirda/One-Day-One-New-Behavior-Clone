@@ -34,7 +34,9 @@ class BunnyStorageService
             ->put($uploadUrl);
 
         if (!$response->successful()) {
-            throw new RuntimeException('Upload ke BunnyCDN gagal.');
+            throw new RuntimeException(
+                'Upload ke BunnyCDN gagal. Status: '.$response->status().' Body: '.$response->body()
+            );
         }
 
         return $this->buildPullObjectUrl($remotePath);

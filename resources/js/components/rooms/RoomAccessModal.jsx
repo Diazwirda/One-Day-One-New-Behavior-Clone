@@ -100,7 +100,7 @@ function RoomAccessModal({ open, mode, isAdmin, api, onClose, onRoomReady, onToa
                 headers: { 'Content-Type': 'multipart/form-data' },
             });
             onToast?.('Perusahaan berhasil dibuat');
-            await onRoomReady?.(data);
+            await onRoomReady?.(data, 'create');
             onClose?.();
         } catch (error) {
             onToast?.(error?.response?.data?.message || 'Gagal membuat perusahaan', 'error');

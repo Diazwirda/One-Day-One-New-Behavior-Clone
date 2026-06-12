@@ -6,6 +6,7 @@ import {
 } from '../shared/core';
 import StatCard from '../components/common/StatCard';
 import SearchableSelect from '../components/spotting/SearchableSelect';
+import RuleDeleteConfirmModal from '../components/modals/RuleDeleteConfirmModal';
 
 function AdminPage({ api, onToast }) {
     const [users, setUsers] = useState([]);
@@ -28,6 +29,9 @@ function AdminPage({ api, onToast }) {
 
     const [ruleForm, setRuleForm] = useState({ name: '', description: '', category: 'Internal Behavior' });
     const [editingRuleId, setEditingRuleId] = useState(null);
+
+    const [ruleToDelete, setRuleToDelete] = useState(null);
+    const [deletingRule, setDeletingRule] = useState(false);
     const ruleFormRef = useRef(null);
     const ruleNameInputRef = useRef(null);
     const [pointTargetUsers, setPointTargetUsers] = useState([]);
@@ -299,29 +303,28 @@ function AdminPage({ api, onToast }) {
         });
     };
 
-    const deleteRule = async (rule) => {
-        const message = [
-            `Apakah kamu yakin ingin menghapus peraturan "${rule.name}"?`,
-            '',
-            'Pastikan kamu yakin terhadap keputusanmu.',
-            'Rule yang dihapus dapat dikembalikan jika belum lebih dari 30 hari.',
-            'Setelah lewat 30 hari, rule akan terhapus permanen secara otomatis.',
-        ].join('\n');
+    const deleteRule = (rule) => {
+        setRuleToDelete(rule);
+    };
 
-        if (!window.confirm(message)) return;
-
+    const confirmDeleteRule = async () => {
+        if (!ruleToDelete) return;
+        setDeletingRule(true);
         try {
-            const { data } = await api.delete(`/admin/rules/${rule.id}`);
-            if (editingRuleId === rule.id) {
+            const { data } = await api.delete(`/admin/rules/${ruleToDelete.id}`);
+            if (editingRuleId === ruleToDelete.id) {
                 resetRuleForm();
             }
             onToast(data?.message || 'Rule dipindahkan ke arsip');
+            setRuleToDelete(null);
             await Promise.all([
                 loadRules(rulesPage),
                 loadDeletedRules(deletedRulesPage),
             ]);
         } catch (error) {
             onToast(error?.response?.data?.message || 'Gagal menghapus rule', 'error');
+        } finally {
+            setDeletingRule(false);
         }
     };
 
@@ -419,6 +422,7 @@ function AdminPage({ api, onToast }) {
     };
 
     return (
+        <>
         <div className="page-grid">
             <div className="card">
                 <div className="card-header">
@@ -844,6 +848,16 @@ function AdminPage({ api, onToast }) {
                 )}
             </div>
         </div>
+
+        {/* Rule Delete Confirmation Modal */}
+        <RuleDeleteConfirmModal
+            open={Boolean(ruleToDelete)}
+            rule={ruleToDelete}
+            deleting={deletingRule}
+            onClose={() => !deletingRule && setRuleToDelete(null)}
+            onConfirm={confirmDeleteRule}
+        />
+    </>
     );
 }
 

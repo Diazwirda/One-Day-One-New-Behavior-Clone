@@ -168,5 +168,96 @@
 }
 
 /* ══════════════════════════════════════════════
+   RULE DELETE CONFIRM MODAL
+══════════════════════════════════════════════ */
+.rule-delete-modal {
+    width: min(460px, 100%);
+}
+
+.rule-delete-hero {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 20px 24px 8px;
+}
+
+.rule-delete-icon {
+    font-size: 32px;
+    line-height: 1;
+    flex-shrink: 0;
+    width: 52px;
+    height: 52px;
+    border-radius: 16px;
+    background: #fee2e2;
+    display: grid;
+    place-items: center;
+}
+
+.rule-delete-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.rule-delete-meta strong {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.rule-delete-category {
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 500;
+}
+
+.rule-delete-body {
+    padding: 4px 24px 16px;
+}
+
+.rule-delete-body p {
+    font-size: 14px;
+    color: var(--body);
+    line-height: 1.6;
+    margin-bottom: 12px;
+}
+
+.rule-delete-info {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    background: #fefce8;
+    border: 1px solid #fef08a;
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 13px;
+    color: #713f12;
+    line-height: 1.5;
+}
+
+.rule-delete-info-icon {
+    flex-shrink: 0;
+    font-size: 14px;
+    margin-top: 1px;
+}
+
+.rule-delete-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 0 24px 22px;
+}
+
+.rule-delete-confirm {
+    padding: 9px 20px;
+    border-radius: 10px;
+}
+
+/* ══════════════════════════════════════════════
    SPOTTING MODAL – STEP 1 (Photo Picker)
 ══════════════════════════════════════════════ */

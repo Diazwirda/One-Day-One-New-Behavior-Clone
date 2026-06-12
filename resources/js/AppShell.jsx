@@ -502,10 +502,12 @@ function AppShell() {
                 isAdmin={canCreateRoom}
                 api={api}
                 onClose={() => setRoomActionModal(null)}
-                onRoomReady={async (room) => {
+                onRoomReady={async (room, action) => {
                     const updatedRooms = await reloadRooms(room?.id || null);
                     applyRooms(updatedRooms, room?.id || null);
-                    if (room?.id) {
+                    // Setelah CREATE: tetap di halaman perusahaan
+                    // Setelah JOIN: langsung masuk ke room
+                    if (room?.id && action !== 'create') {
                         enterRoomExperience(room);
                     }
                 }}
